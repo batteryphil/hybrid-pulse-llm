@@ -530,7 +530,6 @@ def main() -> None:
         raise RuntimeError("ROCm/CUDA GPU is required; refusing CPU fallback.")
     device = torch.device("cuda:0")
     gpu_name = torch.cuda.get_device_name(0)
-    os.environ.setdefault("HF_HOME", "/data/huggingface_cache")
 
     out_dir = Path(__file__).resolve().parent / "results_bipolar"
     out_dir.mkdir(parents=True, exist_ok=True)

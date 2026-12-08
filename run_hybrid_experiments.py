@@ -5,6 +5,7 @@ from __future__ import annotations
 import gc
 import json
 import math
+import glob
 import os
 from pathlib import Path
 import time
@@ -22,10 +23,6 @@ from hybrid_llm import HybridPulseLLM
 
 
 MODEL_ID = "HuggingFaceTB/SmolLM2-135M"
-WIKITEXT_DIR = Path(
-    "/data/huggingface_cache/hub/datasets--Salesforce--wikitext/snapshots/"
-    "b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1"
-)
 
 SEQ_LEN = 256
 TRAIN_STEPS = 180
@@ -51,16 +48,20 @@ PROMPTS = [
 
 
 def _load_wikitext_texts(split_name: str) -> list[str]:
-    parquet_map = {
-        "train": WIKITEXT_DIR / "train-00000-of-00001.parquet",
-        "validation": WIKITEXT_DIR / "validation-00000-of-00001.parquet",
-        "test": WIKITEXT_DIR / "test-00000-of-00001.parquet",
-    }
-    pq_path = parquet_map[split_name]
-    if pq_path.exists():
+    hf_hub = Path(os.environ.get("HF_HOME", os.path.expanduser("~/.cache/huggingface"))) / "hub"
+    pattern = str(
+        hf_hub
+        / "datasets--Salesforce--wikitext"
+        / "snapshots"
+        / "*"
+        / "wikitext-2-raw-v1"
+        / f"{split_name}-00000-of-00001.parquet"
+    )
+    matches = sorted(glob.glob(pattern))
+    if matches:
         import pyarrow.parquet as pq
 
-        table = pq.read_table(pq_path, columns=["text"])
+        table = pq.read_table(matches[0], columns=["text"])
         return [t for t in table["text"].to_pylist() if t and t.strip()]
 
     from datasets import load_dataset
@@ -450,7 +451,6 @@ def main() -> None:
         raise RuntimeError("ROCm/CUDA GPU is required for this experiment; refusing CPU fallback.")
     device = torch.device("cuda:0")
     gpu_name = torch.cuda.get_device_name(0)
-    os.environ.setdefault("HF_HOME", "/data/huggingface_cache")
 
     out_dir = Path(__file__).resolve().parent / "results"
     out_dir.mkdir(parents=True, exist_ok=True)

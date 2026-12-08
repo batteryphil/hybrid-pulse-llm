@@ -25,7 +25,7 @@ from hybrid_llm import HybridPulseLLM
 from run_hybrid_experiments import MODEL_ID, build_token_chunks
 
 
-HF_HUB = Path("/data/huggingface_cache/hub")
+HF_HUB = Path(os.environ.get("HF_HOME", os.path.expanduser("~/.cache/huggingface"))) / "hub"
 SEQ_LEN = 256
 TRAIN_STEPS = 1200
 BATCH_SIZE = 4
@@ -43,11 +43,26 @@ CONDITIONS: list[tuple[str, str, str]] = [
 ]
 
 
-def _find_parquet(pattern: str) -> Path:
+def _load_rows(
+    pattern: str,
+    hf_name: str,
+    hf_config: str | None,
+    split: str,
+    columns: list[str] | None = None,
+) -> list[dict[str, object]]:
     matches = sorted(glob.glob(str(HF_HUB / pattern)))
-    if not matches:
-        raise FileNotFoundError(f"No parquet found for pattern: {pattern}")
-    return Path(matches[0])
+    if matches:
+        tbl = pq.read_table(matches[0], columns=columns)
+        return tbl.to_pylist()
+
+    from datasets import load_dataset
+
+    ds = (
+        load_dataset(hf_name, hf_config, split=split)
+        if hf_config is not None
+        else load_dataset(hf_name, split=split)
+    )
+    return [dict(row) for row in ds]
 
 
 def _extract_choice_answer(choices_dict: dict, answer_key: str) -> str:
@@ -61,45 +76,49 @@ def load_qa_train_texts() -> list[str]:
     """Load strictly training splits from SciQ, OpenBookQA, ARC-E, ARC-C, and PIQA."""
     texts: list[str] = []
 
-    sciq_tbl = pq.read_table(_find_parquet("datasets--allenai--sciq/snapshots/*/data/train-*.parquet"))
-    for q, ans, sup in zip(
-        sciq_tbl["question"].to_pylist(),
-        sciq_tbl["correct_answer"].to_pylist(),
-        sciq_tbl["support"].to_pylist(),
+    for row in _load_rows(
+        "datasets--allenai--sciq/snapshots/*/data/train-*.parquet",
+        "allenai/sciq",
+        None,
+        "train",
+        ["question", "correct_answer", "support"],
     ):
+        q, ans, sup = row["question"], row["correct_answer"], row["support"]
         if sup and str(sup).strip():
             texts.append(f"Context: {str(sup).strip()}\nQuestion: {str(q).strip()}\nAnswer: {str(ans).strip()}")
         else:
             texts.append(f"Question: {str(q).strip()}\nAnswer: {str(ans).strip()}")
 
-    obqa_tbl = pq.read_table(_find_parquet("datasets--allenai--openbookqa/snapshots/*/main/train-*.parquet"))
-    for q, ch, ak in zip(
-        obqa_tbl["question_stem"].to_pylist(),
-        obqa_tbl["choices"].to_pylist(),
-        obqa_tbl["answerKey"].to_pylist(),
+    for row in _load_rows(
+        "datasets--allenai--openbookqa/snapshots/*/main/train-*.parquet",
+        "allenai/openbookqa",
+        "main",
+        "train",
+        ["question_stem", "choices", "answerKey"],
     ):
-        ans = _extract_choice_answer(ch, ak)
-        texts.append(f"Question: {str(q).strip()}\nAnswer: {ans.strip()}")
+        ans = _extract_choice_answer(row["choices"], row["answerKey"])  # type: ignore[arg-type]
+        texts.append(f"Question: {str(row['question_stem']).strip()}\nAnswer: {ans.strip()}")
 
     for arc_dir in ("ARC-Easy", "ARC-Challenge"):
-        arc_tbl = pq.read_table(_find_parquet(f"datasets--allenai--ai2_arc/snapshots/*/{arc_dir}/train-*.parquet"))
-        for q, ch, ak in zip(
-            arc_tbl["question"].to_pylist(),
-            arc_tbl["choices"].to_pylist(),
-            arc_tbl["answerKey"].to_pylist(),
+        for row in _load_rows(
+            f"datasets--allenai--ai2_arc/snapshots/*/{arc_dir}/train-*.parquet",
+            "allenai/ai2_arc",
+            arc_dir,
+            "train",
+            ["question", "choices", "answerKey"],
         ):
-            ans = _extract_choice_answer(ch, ak)
-            texts.append(f"Question: {str(q).strip()}\nAnswer: {ans.strip()}")
+            ans = _extract_choice_answer(row["choices"], row["answerKey"])  # type: ignore[arg-type]
+            texts.append(f"Question: {str(row['question']).strip()}\nAnswer: {ans.strip()}")
 
-    piqa_tbl = pq.read_table(_find_parquet("datasets--baber--piqa/snapshots/*/piqa_train.parquet"))
-    for goal, s1, s2, lbl in zip(
-        piqa_tbl["goal"].to_pylist(),
-        piqa_tbl["sol1"].to_pylist(),
-        piqa_tbl["sol2"].to_pylist(),
-        piqa_tbl["label"].to_pylist(),
+    for row in _load_rows(
+        "datasets--baber--piqa/snapshots/*/piqa_train.parquet",
+        "baber/piqa",
+        None,
+        "train",
+        ["goal", "sol1", "sol2", "label"],
     ):
-        sol = s1 if int(lbl) == 0 else s2
-        texts.append(f"Goal: {str(goal).strip()}\nSolution: {str(sol).strip()}")
+        sol = row["sol1"] if int(row["label"]) == 0 else row["sol2"]  # type: ignore[arg-type]
+        texts.append(f"Goal: {str(row['goal']).strip()}\nSolution: {str(sol).strip()}")
 
     rng = random.Random(42)
     rng.shuffle(texts)
@@ -125,10 +144,15 @@ def load_heldout_benchmarks() -> dict[str, list[dict[str, object]]]:
     benchmarks: dict[str, list[dict[str, object]]] = {}
 
     # 1. SciQ test (no support text!)
-    sciq_tbl = pq.read_table(_find_parquet("datasets--allenai--sciq/snapshots/*/data/test-*.parquet"))
+    sciq_rows = _load_rows(
+        "datasets--allenai--sciq/snapshots/*/data/test-*.parquet",
+        "allenai/sciq",
+        None,
+        "test",
+        ["question", "correct_answer", "distractor1", "distractor2", "distractor3"],
+    )
     sciq_items: list[dict[str, object]] = []
-    for i in range(min(MAX_EVAL_ITEMS, sciq_tbl.num_rows)):
-        row = {k: sciq_tbl[k][i].as_py() for k in ("question", "correct_answer", "distractor1", "distractor2", "distractor3")}
+    for row in sciq_rows[:MAX_EVAL_ITEMS]:
         ans = str(row["correct_answer"]).strip()
         ch = [ans, str(row["distractor1"]).strip(), str(row["distractor2"]).strip(), str(row["distractor3"]).strip()]
         rng.shuffle(ch)
@@ -137,53 +161,77 @@ def load_heldout_benchmarks() -> dict[str, list[dict[str, object]]]:
 
     # 2 & 3. ARC-Easy & ARC-Challenge test
     for key, arc_dir in (("arc_easy", "ARC-Easy"), ("arc_challenge", "ARC-Challenge")):
-        tbl = pq.read_table(_find_parquet(f"datasets--allenai--ai2_arc/snapshots/*/{arc_dir}/test-*.parquet"))
+        arc_rows = _load_rows(
+            f"datasets--allenai--ai2_arc/snapshots/*/{arc_dir}/test-*.parquet",
+            "allenai/ai2_arc",
+            arc_dir,
+            "test",
+            ["question", "choices", "answerKey"],
+        )
         items: list[dict[str, object]] = []
-        for i in range(min(MAX_EVAL_ITEMS, tbl.num_rows)):
-            q = str(tbl["question"][i].as_py()).strip()
-            ch = tbl["choices"][i].as_py()
-            ak = tbl["answerKey"][i].as_py()
-            if ak not in ch["label"]:
+        for row in arc_rows[:MAX_EVAL_ITEMS]:
+            q = str(row["question"]).strip()
+            ch = row["choices"]
+            ak = row["answerKey"]
+            if ak not in ch["label"]:  # type: ignore[index]
                 continue
             items.append({
                 "prompt": f"Question: {q}\nAnswer:",
-                "choices": [str(t).strip() for t in ch["text"]],
-                "gold": ch["label"].index(ak),
+                "choices": [str(t).strip() for t in ch["text"]],  # type: ignore[index]
+                "gold": ch["label"].index(ak),  # type: ignore[index]
             })
         benchmarks[key] = items
 
     # 4. OpenBookQA test
-    obqa_tbl = pq.read_table(_find_parquet("datasets--allenai--openbookqa/snapshots/*/main/test-*.parquet"))
+    obqa_rows = _load_rows(
+        "datasets--allenai--openbookqa/snapshots/*/main/test-*.parquet",
+        "allenai/openbookqa",
+        "main",
+        "test",
+        ["question_stem", "choices", "answerKey"],
+    )
     obqa_items: list[dict[str, object]] = []
-    for i in range(min(MAX_EVAL_ITEMS, obqa_tbl.num_rows)):
-        q = str(obqa_tbl["question_stem"][i].as_py()).strip()
-        ch = obqa_tbl["choices"][i].as_py()
-        ak = obqa_tbl["answerKey"][i].as_py()
-        if ak not in ch["label"]:
+    for row in obqa_rows[:MAX_EVAL_ITEMS]:
+        q = str(row["question_stem"]).strip()
+        ch = row["choices"]
+        ak = row["answerKey"]
+        if ak not in ch["label"]:  # type: ignore[index]
             continue
         obqa_items.append({
             "prompt": f"Question: {q}\nAnswer:",
-            "choices": [str(t).strip() for t in ch["text"]],
-            "gold": ch["label"].index(ak),
+            "choices": [str(t).strip() for t in ch["text"]],  # type: ignore[index]
+            "gold": ch["label"].index(ak),  # type: ignore[index]
         })
     benchmarks["openbookqa"] = obqa_items
 
     # 5. PIQA validation
-    piqa_tbl = pq.read_table(_find_parquet("datasets--baber--piqa/snapshots/*/piqa_validation.parquet"))
+    piqa_rows = _load_rows(
+        "datasets--baber--piqa/snapshots/*/piqa_validation.parquet",
+        "baber/piqa",
+        None,
+        "validation",
+        ["goal", "sol1", "sol2", "label"],
+    )
     piqa_items: list[dict[str, object]] = []
-    for i in range(min(MAX_EVAL_ITEMS, piqa_tbl.num_rows)):
-        goal = str(piqa_tbl["goal"][i].as_py()).strip()
-        s1 = str(piqa_tbl["sol1"][i].as_py()).strip()
-        s2 = str(piqa_tbl["sol2"][i].as_py()).strip()
-        lbl = int(piqa_tbl["label"][i].as_py())
+    for row in piqa_rows[:MAX_EVAL_ITEMS]:
+        goal = str(row["goal"]).strip()
+        s1 = str(row["sol1"]).strip()
+        s2 = str(row["sol2"]).strip()
+        lbl = int(row["label"])  # type: ignore[arg-type]
         piqa_items.append({"prompt": f"Goal: {goal}\nSolution:", "choices": [s1, s2], "gold": lbl})
     benchmarks["piqa"] = piqa_items
 
     # 6. LAMBADA zero-shot test
-    lam_tbl = pq.read_table(_find_parquet("datasets--EleutherAI--lambada_openai/snapshots/*/en/test/en.parquet"))
+    lam_rows = _load_rows(
+        "datasets--EleutherAI--lambada_openai/snapshots/*/en/test/en.parquet",
+        "EleutherAI/lambada_openai",
+        "en",
+        "test",
+        ["text"],
+    )
     lam_items: list[dict[str, object]] = []
-    for i in range(min(MAX_EVAL_ITEMS, lam_tbl.num_rows)):
-        txt = str(lam_tbl["text"][i].as_py()).rstrip()
+    for row in lam_rows[:MAX_EVAL_ITEMS]:
+        txt = str(row["text"]).rstrip()
         idx = txt.rfind(" ")
         if idx <= 0:
             continue
@@ -618,7 +666,6 @@ def main() -> None:
         raise RuntimeError("ROCm/CUDA GPU is required; refusing CPU fallback.")
     device = torch.device("cuda:0")
     gpu_name = torch.cuda.get_device_name(0)
-    os.environ.setdefault("HF_HOME", "/data/huggingface_cache")
 
     out_dir = Path(__file__).resolve().parent / "results_smart"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -632,10 +679,16 @@ def main() -> None:
     qa_chunks = _texts_to_chunks(tokenizer, qa_texts, seq_len=SEQ_LEN)
 
     # Validation mix (32 WikiText-2 val chunks + 32 SciQ val chunks)
-    sciq_val_tbl = pq.read_table(_find_parquet("datasets--allenai--sciq/snapshots/*/data/validation-*.parquet"))
+    sciq_val_rows = _load_rows(
+        "datasets--allenai--sciq/snapshots/*/data/validation-*.parquet",
+        "allenai/sciq",
+        None,
+        "validation",
+        ["question", "correct_answer"],
+    )
     sciq_val_texts = [
-        f"Question: {str(q).strip()}\nAnswer: {str(a).strip()}"
-        for q, a in zip(sciq_val_tbl["question"].to_pylist(), sciq_val_tbl["correct_answer"].to_pylist())
+        f"Question: {str(row['question']).strip()}\nAnswer: {str(row['correct_answer']).strip()}"
+        for row in sciq_val_rows
     ]
     sciq_val_chunks = _texts_to_chunks(tokenizer, sciq_val_texts, seq_len=SEQ_LEN)[:32]
     val_mix_chunks = torch.cat([wiki_chunks["validation"][:32], sciq_val_chunks], dim=0)
