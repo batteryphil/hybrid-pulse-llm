@@ -25,6 +25,10 @@ class MiddleLoopHybridLLM(nn.Module):
         loop_start: int | None = None,
         loop_end: int | None = None,
         seed: int = 777,
+        rms_match_bridge: bool = False,
+        use_delta_input: bool = False,
+        use_pass_embed: bool = False,
+        use_pulse_feedback: bool = False,
     ) -> None:
         super().__init__()
         if bridge_type not in ("dense", "pulse"):
@@ -36,6 +40,10 @@ class MiddleLoopHybridLLM(nn.Module):
         self.bridge_type = bridge_type
         self.k_bridge = k_bridge
         self.max_train_loops = max_train_loops
+        self.rms_match_bridge = bool(rms_match_bridge)
+        self.use_delta_input = bool(use_delta_input)
+        self.use_pass_embed = bool(use_pass_embed)
+        self.use_pulse_feedback = bool(use_pulse_feedback) and (bridge_type == "pulse") and (scattered.mode != "scattered_dense_mlp")
 
         num_layers = scattered.num_layers
         if loop_start is None and loop_end is None:
@@ -73,9 +81,27 @@ class MiddleLoopHybridLLM(nn.Module):
         if bridge_type == "dense":
             self.bridge: nn.Module = DenseFeedbackBridge(d_model=d_model, d_hidden=k_bridge)
         else:
-            self.bridge = PulseFeedbackBridge(d_model=d_model, k_nodes=k_bridge, seed=seed)
+            n_core_nodes = 0
+            core_ei_signs: torch.Tensor | None = None
+            if self.use_pulse_feedback:
+                self.scattered.record_emitted_pulses = True
+                core_mods = self.scattered.modules_per_layer[self.loop_start : self.loop_end]
+                signs_list = [mod.node_signs.detach().clone() for mod in core_mods]  # type: ignore[union-attr]
+                core_ei_signs = torch.cat(signs_list, dim=0)
+                n_core_nodes = int(core_ei_signs.numel())
+            self.bridge = PulseFeedbackBridge(
+                d_model=d_model,
+                k_nodes=k_bridge,
+                n_prev_nodes=n_core_nodes,
+                prev_ei_signs=core_ei_signs,
+                seed=seed,
+            )
 
         self.loop_gates = nn.Parameter(torch.full((max_train_loops - 1,), 0.5))
+        if self.use_pass_embed:
+            self.pass_embeds: nn.Parameter | None = nn.Parameter(torch.zeros(max_train_loops - 1, d_model))
+        else:
+            self.pass_embeds = None
         self.eval_loops: int = max_train_loops
         self.eval_carry_state: bool = False
         self._collect_stats: bool = False
@@ -143,22 +169,36 @@ class MiddleLoopHybridLLM(nn.Module):
                     use_cache=False,
                 )
             h_pre = h
+            h_pre_rms = h_pre.detach().float().pow(2).mean(dim=-1, keepdim=True).sqrt().clamp(min=1e-4)
             prelude_pulses = list(self.scattered._emitted_pulses)
             prelude_stats = list(self.scattered._last_stats)
 
             # 2. Looped Middle Core: run L[loop_start .. loop_end - 1] `n_loops` times
             h_core: torch.Tensor | None = None
+            core_pulse_cat: torch.Tensor | None = None
             for k in range(n_loops):
                 if k == 0:
                     h_in = h_pre
                 else:
                     gate_idx = min(k - 1, self.loop_gates.numel() - 1)
                     gate = torch.tanh(self.loop_gates[gate_idx])
-                    h_src = h_core.detach() if detach_between_loops else h_core  # type: ignore[union-attr]
-                    delta_core = self.bridge(h_src, return_stats=self._collect_stats)
+                    h_base = (h_core - h_pre) if self.use_delta_input else h_core  # type: ignore[operator]
+                    h_src = h_base.detach() if detach_between_loops else h_base  # type: ignore[union-attr]
+                    if self.pass_embeds is not None:
+                        h_src = h_src + self.pass_embeds[gate_idx].to(h_src.dtype)
+                    p_src = (
+                        (core_pulse_cat.detach() if detach_between_loops else core_pulse_cat)
+                        if (self.use_pulse_feedback and core_pulse_cat is not None)
+                        else None
+                    )
+                    delta_core = self.bridge(h_src, prev_pulses=p_src, return_stats=self._collect_stats)
                     if self._collect_stats and self.bridge.last_stats is not None:  # type: ignore[attr-defined]
                         last_bridge_stats = dict(self.bridge.last_stats)  # type: ignore[arg-type]
-                    h_in = h_pre + gate.to(h_pre.dtype) * delta_core.to(h_pre.dtype)
+                    if self.rms_match_bridge:
+                        scale = (0.25 * gate).to(h_pre.dtype) * h_pre_rms.to(h_pre.dtype)
+                        h_in = h_pre + scale * delta_core.to(h_pre.dtype)
+                    else:
+                        h_in = h_pre + gate.to(h_pre.dtype) * delta_core.to(h_pre.dtype)
 
                 self.scattered._emitted_pulses = list(prelude_pulses)
                 self.scattered._last_stats = list(prelude_stats)
@@ -173,6 +213,10 @@ class MiddleLoopHybridLLM(nn.Module):
                         use_cache=False,
                     )
                 h_core = h_cur
+                if self.use_pulse_feedback:
+                    core_pulse_cat = torch.cat(
+                        self.scattered._emitted_pulses[self.loop_start : self.loop_end], dim=-1
+                    )
                 if return_core_hiddens:
                     core_hiddens.append(h_core)
                 pass_num = k + 1
@@ -253,9 +297,22 @@ class MiddleLoopHybridLLM(nn.Module):
     def remove_hooks(self) -> None:
         self.scattered.remove_hooks()
 
+    def parameter_groups(self, bridge_lr: float, adapter_lr: float) -> list[dict[str, Any]]:
+        """Split trainable parameters into fresh bridge params and warm-started adapter params."""
+        bridge_params = [p for p in self.bridge.parameters() if p.requires_grad]
+        if self.loop_gates.requires_grad:
+            bridge_params.append(self.loop_gates)
+        if self.pass_embeds is not None and self.pass_embeds.requires_grad:
+            bridge_params.append(self.pass_embeds)
+        adapter_params = [p for p in self.scattered.modules_per_layer.parameters() if p.requires_grad]
+        return [
+            {"params": bridge_params, "lr": bridge_lr},
+            {"params": adapter_params, "lr": adapter_lr},
+        ]
+
     def adapter_state_dict(self) -> dict[str, Any]:
-        """Serialize trainable scattered adapters + middle-core bridge + loop gates."""
-        return {
+        """Serialize trainable scattered adapters + middle-core bridge + loop gates (+ optional pass_embeds)."""
+        sd: dict[str, Any] = {
             "loop_start": self.loop_start,
             "loop_end": self.loop_end,
             "scattered_modules": {
@@ -264,6 +321,9 @@ class MiddleLoopHybridLLM(nn.Module):
             "bridge": {k: v.detach().cpu() for k, v in self.bridge.state_dict().items()},
             "loop_gates": self.loop_gates.detach().cpu(),
         }
+        if self.pass_embeds is not None:
+            sd["pass_embeds"] = self.pass_embeds.detach().cpu()
+        return sd
 
     def load_adapter_state_dict(self, sd: dict[str, Any], device: torch.device | None = None) -> None:
         """Load saved adapter modules + middle-core bridge + loop gates cleanly."""
@@ -274,3 +334,8 @@ class MiddleLoopHybridLLM(nn.Module):
             gates = gates.to(device)
         with torch.no_grad():
             self.loop_gates.copy_(gates.to(self.loop_gates.dtype))
+            if self.pass_embeds is not None and "pass_embeds" in sd:
+                pe = sd["pass_embeds"]
+                if device is not None:
+                    pe = pe.to(device)
+                self.pass_embeds.copy_(pe.to(self.pass_embeds.dtype))

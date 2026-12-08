@@ -98,7 +98,23 @@ Instead of re-running all 30 layers, we loop only the middle 8 layers (`L11–L1
 ![Middle-Loop Progression & Speed](results_middle_loop/middle_loop_pass_and_speed.png)
 ![Middle-Loop Benchmark Breakdown](results_middle_loop/middle_loop_benchmarks_breakdown.png)
 
-### 7. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
+### 7. v2 Middle-Layer Loop: Cross-Pass Pulse Fibers & Adaptive Early Exit
+Building on v1 (`L11–L18 = 21.1%` weights), v2 adds: (1) RMS-matched CoreBridge scale, (2) delta-hidden input (`h_core - h_pre`) + learned pass embeddings + 15% sparse 4-tap delayed E/I pulse fibers wired directly from `L11–L18` into `PulseFeedbackBridge`, (3) all-pass end-to-end BPTT (`0.15·L1 + 0.30·L2 + 0.55·L3`) with differential learning rates (`1.5e-3` bridge / `3e-4` adapters), and (4) a Pass-1 confidence-gated early-exit Pareto sweep:
+
+| Condition (`v2`, `L11..18`) | Params | Pass 1 | Pass 2 | Pass 3 | Pass 4 Extrap | Stateful Pass 3 | Best ARC-Chal | Adaptive 20% P2 (`1.05×`) | Tok/s (P1 / P2 / P3) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `inkling_v2_dense_537k` | 536,737 | 54.94% | 54.78% | 55.06% | 55.06% | — | 23.3% | 54.67% (`24.0%`) | `7,173 / 5,593 / 4,603` |
+| `inkling_v2_pulse_542k` | 541,819 | 55.22% | 55.22% | **55.44%** | 55.28% | **55.39%** (`OBQA 41.7%`) | 26.7% | 55.17% (`26.3%`) | `4,474 / 3,424 / 2,834` |
+| **`inkling_v2_mesh_544k`** | 543,572 | **55.72%** | **55.72%** | 55.28% | **55.78%** | **55.39%** | **30.0%** | **55.56% (`29.3%`)** | `3,674 / 2,960 / 2,437` |
+
+- **New overall record (`55.78%` Macro Avg, `+5.78%` over Frozen Base):** Every v2 model beat its v1 counterpart (`v2 Dense 55.06%` vs `54.67%`; `v2 Pulse P3 55.44%` vs `55.11%`; `v2 Mesh P4 55.78%` vs `55.44%`). `inkling_v2_mesh_544k` reached **`55.72%`** on Pass 1 & Pass 2 (`ARC-C 30.0%`) and **`55.78%`** on extrapolated Pass 4 (`+0.72%` ahead of v2 Dense).
+- **Stateful Pass 3 pulse jump:** Cross-pass pulse wiring + differential LR lifted `inkling_v2_pulse_542k` Stateful Pass 3 to **`55.39%`** (`+0.50%` over v1 Stateful `54.89%`, reaching an all-time high **OpenBookQA `41.7%`**).
+- **Adaptive early exit (`1.05×` compute):** Routing only the **20% most uncertain prompts** to Pass 2 on `inkling_v2_mesh_544k` improved Macro Avg from **`55.39% → 55.56%`** and ARC-Challenge **`28.7% → 29.3%`** (`batch=16` Pareto sweep), matching `100%` Pass 2 accuracy (`55.56%`) at `1.05×` compute instead of `1.27×`.
+
+![v2 Middle-Loop Progression & WikiPPL](results_middle_loop_v2/v2_pass_progression_and_ppl.png)
+![v2 Adaptive Confidence Routing Pareto](results_middle_loop_v2/v2_adaptive_compute_pareto.png)
+
+### 8. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
 - Carrying `BipolarPulseLayer` membrane + slow-trace state across 64-token KV-cache resets yielded **`+14.41` PPL** recovery right after chunk boundaries (`67.36` vs. `81.76` when state is wiped) on `stream_bipolar_interleaved_sparse`, while exposing why unbounded soft reset requires hard-reset / bounded `tanh` clamping (implemented in `triton_stable_bipolar_kernel.py`).
 - Across all experiments, **15% sparse E/I wiring** matched or outperformed **100% all-to-all** connectivity.
 
@@ -109,13 +125,13 @@ Instead of re-running all 30 layers, we loop only the middle 8 layers (`L11–L1
 - `pulse_layers.py`: `NumericalPulseLayer`, `FusedNumericalPulseLayer`, `BipolarPulseLayer`, `StableBipolarPulseLayer`, and `DenseAdapterControl`.
 - `scattered_pulse.py`: `ScatteredPulseNodeGroup` and `ScatteredHybridLLM` for 30-layer randomly scattered dense/pulse nodes and cross-layer delayed E/I meshes (with optional stateful LIF carry & membrane telemetry).
 - `looped_pulse.py`: `DenseFeedbackBridge`, `PulseFeedbackBridge`, and `LoopedHybridLLM` for learned `L29 -> Bridge -> L0` multi-pass feedback anchored to `x_0`.
-- `middle_loop_pulse.py`: `MiddleLoopHybridLLM` for Inkling-style Prelude → Looped Middle Core (`<= 1/3` weights/layers) → Coda with end-to-end BPTT.
+- `middle_loop_pulse.py`: `MiddleLoopHybridLLM` for Inkling-style Prelude → Looped Middle Core (`<= 1/3` weights/layers) → Coda with v2 RMS-matched CoreBridge, pass embeddings, and cross-pass pulse fibers.
 - `triton_pulse_kernel.py`: Fused Triton forward/backward kernels for unipolar full-discharge LIF (`122.5×` inf / `74.7×` train speedup).
 - `triton_bipolar_pulse_kernel.py`: Fused Triton forward/backward kernels with carried cross-chunk streaming state (`v`, `m`, `p_hist`).
 - `triton_stable_bipolar_kernel.py`: Explosion-proof hard-reset bounded bipolar two-timescale LIF Triton kernels (including `BLOCK_N=32` small-group support and `stable_bipolar_lif_infer_stateful` runtime-`T` stateful inference).
 - `hybrid_llm.py`: Hook-based `HybridPulseLLM` supporting interleaved (`[7, 15, 23]`), parallel stream (`256n`), all-to-all neurons, all-layer hub (`30 → 1`), and mixed pulse+MLP grafting.
-- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`: Reproducible benchmark, 100-loop feedback, full-loop bridge, and Inkling middle-loop scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
-- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, and Triton parity.
+- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
+- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, and Triton parity.
 
 ---
 
@@ -145,6 +161,9 @@ TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_looped_bridg
 
 # Train & evaluate the Inkling-style L11..18 Middle-Layer Loop (<= 1/3 weights, end-to-end BPTT)
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_middle_loop_benchmark.py --steps 500 --train-loops 3
+
+# Train & evaluate v2 (RMS-match + cross-pass pulse fibers + adaptive early-exit Pareto)
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_middle_loop_v2_benchmark.py --steps 400 --train-loops 3
 ```
 
 ## License

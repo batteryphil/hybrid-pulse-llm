@@ -318,6 +318,7 @@ class ScatteredHybridLLM(nn.Module):
 
         self.modules_per_layer = nn.ModuleList()
         self.collect_stats = False
+        self.record_emitted_pulses = False
         self._handles: list[Any] = []
         self._emitted_pulses: list[torch.Tensor] = []
         self._last_stats: list[dict[str, float]] = []
@@ -381,7 +382,7 @@ class ScatteredHybridLLM(nn.Module):
                 h_new, p_out = layer_mod(
                     h, prev_pulses=prev_cat, return_stats=self.collect_stats
                 )
-                if self.mode == "scattered_cross_layer_mesh":
+                if self.mode == "scattered_cross_layer_mesh" or self.record_emitted_pulses:
                     self._emitted_pulses.append(p_out)
                 if self.collect_stats and layer_mod.last_stats is not None:
                     self._last_stats.append(layer_mod.last_stats)

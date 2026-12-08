@@ -30,7 +30,12 @@ class DenseFeedbackBridge(nn.Module):
     def reset_state(self) -> None:
         return
 
-    def forward(self, h_prev: torch.Tensor, return_stats: bool = False) -> torch.Tensor:
+    def forward(
+        self,
+        h_prev: torch.Tensor,
+        prev_pulses: torch.Tensor | None = None,
+        return_stats: bool = False,
+    ) -> torch.Tensor:
         x_f = h_prev.float()
         delta = self.w_out(F.silu(self.w_in(self.norm(x_f))))
         if return_stats:
@@ -44,12 +49,20 @@ class DenseFeedbackBridge(nn.Module):
 class PulseFeedbackBridge(nn.Module):
     """Zero-init Numerical-Pulse E/I feedback bridge mapping Layer-29 hidden states to L0 input deltas."""
 
-    def __init__(self, d_model: int, k_nodes: int = 32, seed: int = 777) -> None:
+    def __init__(
+        self,
+        d_model: int,
+        k_nodes: int = 32,
+        n_prev_nodes: int = 0,
+        prev_ei_signs: torch.Tensor | None = None,
+        seed: int = 777,
+    ) -> None:
         super().__init__()
         self.group = ScatteredPulseNodeGroup(
             d_model=d_model,
             k_nodes=k_nodes,
-            n_prev_nodes=0,
+            n_prev_nodes=n_prev_nodes,
+            prev_ei_signs=prev_ei_signs,
             gate_init=1.0,
             seed=seed,
         )
@@ -63,8 +76,13 @@ class PulseFeedbackBridge(nn.Module):
     def reset_state(self) -> None:
         self.group.reset_state()
 
-    def forward(self, h_prev: torch.Tensor, return_stats: bool = False) -> torch.Tensor:
-        out, _ = self.group(h_prev, prev_pulses=None, return_stats=return_stats)
+    def forward(
+        self,
+        h_prev: torch.Tensor,
+        prev_pulses: torch.Tensor | None = None,
+        return_stats: bool = False,
+    ) -> torch.Tensor:
+        out, _ = self.group(h_prev, prev_pulses=prev_pulses, return_stats=return_stats)
         self.last_stats = self.group.last_stats
         return (out - h_prev).to(h_prev.dtype)
 
