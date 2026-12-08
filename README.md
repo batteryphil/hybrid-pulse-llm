@@ -114,7 +114,23 @@ Building on v1 (`L11–L18 = 21.1%` weights), v2 adds: (1) RMS-matched CoreBridg
 ![v2 Middle-Loop Progression & WikiPPL](results_middle_loop_v2/v2_pass_progression_and_ppl.png)
 ![v2 Adaptive Confidence Routing Pareto](results_middle_loop_v2/v2_adaptive_compute_pareto.png)
 
-### 8. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
+### 8. LoRA Middle-Core Looping (`L11–L18`, `r=16`, Loop-Focused `0.15·L₂ + 0.85·L₃`)
+To test whether adapting the transformer weights inside the looped core (`q/k/v/o/gate/up/down` `r=16` LoRA inside `L11–L18`, leaving Prelude & Coda frozen) teaches `SmolLM2-135M` to actively draft on Pass 1 and rewrite on Pass 2/3, we trained 3 models from scratch (`800` steps, end-to-end BPTT, weights merged before zero-overhead inference):
+
+| Condition (Merged LoRA) | Trainable Params | Pass 1 | Pass 2 | Pass 3 | Pass 4 Extrap | Best ARC-Chal | WikiPPL (P1 → P3 → P6) | `step_delta_k2` | Merged Tok/s (P1 / P3) |
+|---|---:|---:|---:|---:|---:|---:|---|---:|---:|
+| `lora_only_mid_loop` | 1,341,154 | **54.17%** | 54.11% | 53.94% | 53.89% | 26.7% | **`19.09 → 16.95 → 16.93`** | **0.0076** (`15×`) | `8,849 / 5,696` |
+| `lora_dense_mid_loop` | 1,839,265 | **55.11%** | 54.72% | **55.11%** | 54.72% | 26.3% (`SciQ 83.3%`) | `14.94 → 14.82 → 14.83` | 0.0016 | `6,973 / 4,512` |
+| **`lora_mesh_mid_loop`** | 1,846,100 | 54.39% | 54.44% | **54.89%** | 54.56% | **27.0% (`27.3%` st)** | `15.59 → 15.55 → 15.55` | 0.0009 | `3,855 / 2,486` |
+
+- **Yes — LoRA unlocks active multi-pass rewriting:** Without `L1` supervision, `lora_only_mid_loop` increased initial step change **15×** (`0.0076` vs `0.0005` frozen-base) and slashed WikiText-2 Test PPL by **`-2.14` points** across loops (`19.09 → 17.03 → 16.95`), merging into `L11–L18` with **zero LoRA inference latency**.
+- **Pure LoRA alone still needs the 30-layer adapters:** Without Prelude/Coda adaptation (`L0–10`, `L19–29`), `lora_only_mid_loop` trailed at `54.17%` Macro Avg, whereas adding 30L adapters boosted reasoning cleanly (`55.11%` LoRA+Dense, `54.89%` LoRA+Mesh).
+- **Monotonic multi-pass MC climb on Pulse Mesh:** `lora_mesh_mid_loop` was the only LoRA model to improve steadily from Pass 1 → 2 → 3 (`54.39% → 54.44% → 54.89%`, `+0.50%`), hitting higher ARC-Challenge (`27.0%` / `27.3%` stateful) than both LoRA controls while staying `44.0%` pulse-silent (`800` from-scratch steps vs `1,600` on `v2`, explaining why `v2` at `55.78%` remains overall champion).
+
+![LoRA Middle-Loop Pass Progression](results_lora_middle/lora_pass_progression.png)
+![LoRA Active Delta & Merged Throughput](results_lora_middle/lora_active_delta_and_speed.png)
+
+### 9. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
 - Carrying `BipolarPulseLayer` membrane + slow-trace state across 64-token KV-cache resets yielded **`+14.41` PPL** recovery right after chunk boundaries (`67.36` vs. `81.76` when state is wiped) on `stream_bipolar_interleaved_sparse`, while exposing why unbounded soft reset requires hard-reset / bounded `tanh` clamping (implemented in `triton_stable_bipolar_kernel.py`).
 - Across all experiments, **15% sparse E/I wiring** matched or outperformed **100% all-to-all** connectivity.
 
@@ -126,12 +142,13 @@ Building on v1 (`L11–L18 = 21.1%` weights), v2 adds: (1) RMS-matched CoreBridg
 - `scattered_pulse.py`: `ScatteredPulseNodeGroup` and `ScatteredHybridLLM` for 30-layer randomly scattered dense/pulse nodes and cross-layer delayed E/I meshes (with optional stateful LIF carry & membrane telemetry).
 - `looped_pulse.py`: `DenseFeedbackBridge`, `PulseFeedbackBridge`, and `LoopedHybridLLM` for learned `L29 -> Bridge -> L0` multi-pass feedback anchored to `x_0`.
 - `middle_loop_pulse.py`: `MiddleLoopHybridLLM` for Inkling-style Prelude → Looped Middle Core (`<= 1/3` weights/layers) → Coda with v2 RMS-matched CoreBridge, pass embeddings, and cross-pass pulse fibers.
+- `lora_middle_loop.py`: `LoRALinear` (merge/unmerge), `FrozenScatteredBase`, and `LoRAMiddleLoopWrapper` for trainable middle-core `r=16` LoRA looping.
 - `triton_pulse_kernel.py`: Fused Triton forward/backward kernels for unipolar full-discharge LIF (`122.5×` inf / `74.7×` train speedup).
 - `triton_bipolar_pulse_kernel.py`: Fused Triton forward/backward kernels with carried cross-chunk streaming state (`v`, `m`, `p_hist`).
 - `triton_stable_bipolar_kernel.py`: Explosion-proof hard-reset bounded bipolar two-timescale LIF Triton kernels (including `BLOCK_N=32` small-group support and `stable_bipolar_lif_infer_stateful` runtime-`T` stateful inference).
 - `hybrid_llm.py`: Hook-based `HybridPulseLLM` supporting interleaved (`[7, 15, 23]`), parallel stream (`256n`), all-to-all neurons, all-layer hub (`30 → 1`), and mixed pulse+MLP grafting.
-- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
-- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, and Triton parity.
+- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
+- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, and Triton parity.
 
 ---
 
@@ -164,6 +181,9 @@ TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_middle_loop_
 
 # Train & evaluate v2 (RMS-match + cross-pass pulse fibers + adaptive early-exit Pareto)
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_middle_loop_v2_benchmark.py --steps 400 --train-loops 3
+
+# Train & evaluate from-scratch L11..18 LoRA Middle-Core Looping (merged for 0ms LoRA overhead)
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_lora_middle_loop_benchmark.py --steps 800 --train-loops 3
 ```
 
 ## License
