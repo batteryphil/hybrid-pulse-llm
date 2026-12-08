@@ -130,7 +130,23 @@ To test whether adapting the transformer weights inside the looped core (`q/k/v/
 ![LoRA Middle-Loop Pass Progression](results_lora_middle/lora_pass_progression.png)
 ![LoRA Active Delta & Merged Throughput](results_lora_middle/lora_active_delta_and_speed.png)
 
-### 9. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
+### 9. Converged Pass-Gated Refinement LoRA (`L11–L18`, `lora_active_from_pass=2`, `2,000` Steps)
+To fix both the cold-start 800-step under-training and Pass-1 interference, `LoRAMiddleLoopWrapper(..., lora_active_from_pass=2)` keeps Pass 1 completely free of LoRA while activating `r=16` LoRA inside `L11–L18` on Pass 2/3+, warm-started from our converged 1,200-step 30-layer Dense and Cross-Layer Mesh adapters and co-trained for up to `2,000` steps (`0.10·L₁ + 0.25·L₂ + 0.65·L₃`, best Pass-3 `val_ppl` checkpointing):
+
+| Condition (`lora_active_from_pass=2`) | Best Step | Val PPL (`P1 → P3`) | Macro P1 | Macro P2 | Macro P3 | Macro P4 | Stateful P3 | Best ARC-C | WikiPPL (`P1 → P3 → P6`) | `step_delta_k2` | Tok/s (`P1 / P2 / P3`) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `converged_refine_lora_dense` | `1800` | `12.03 → 11.90` | 54.78% | **55.00%** | 54.78% | 54.72% | — | 25.3% | **`14.44 → 14.25 → 14.25`** | `0.0037` | `7,338 / 4,830 / 3,696` |
+| **`converged_refine_lora_mesh`** | `2000` | `12.52 → 12.19` | **55.56%** | 55.06% | **55.44%** | 54.83% | 54.94% (`27.3%`) | **28.3%** | **`15.18 → 14.67 → 14.67`** | **`0.0265` (`53×`)** | `3,922 / 2,777 / 2,164` |
+
+- **Big generative perplexity & multi-pass rewrite win:** Pass-gating keeps Pass 1 clean (`12.18` warm-start Dense improving to **`11.90` Val PPL** and **`14.25` held-out WikiPPL** across Passes 2–6 with zero late-pass collapse) while unlocking **53× stronger active hidden-state rewriting** (`step_delta_k2 = 0.0265` vs `0.0005` frozen base) and a **`-0.51` held-out WikiPPL drop** (`15.18 → 14.67`) on `converged_refine_lora_mesh` (`45.8%` pulse-silent).
+- **Strong zero-shot parity on Mesh P1 & adaptive routing:** `converged_refine_lora_mesh` reaches **`55.56%`** Macro Avg on Pass 1 (`55.78%` batch-16, `ARC-C 28.3%` on Pass 2) and `converged_refine_lora_dense` gains **`+1.3%` ARC-C** (`24.0% → 25.3%`) and **`55.17%` Macro** with 50% adaptive Pass-3 routing (`1.27×` compute).
+- **Honest trade-off vs non-LoRA `v2 Mid-Core Mesh`:** On zero-shot multiple-choice accuracy (`55.78%` Macro, `ARC-C 30.0%`) and merged latency (`2,960 / 2,437 tok/s`), non-LoRA `inkling_v2_mesh_544k` remains ahead because unmerged Pass-2/3 gated LoRA cannot be folded into Pass-1 base weights and adds dynamic LoRA overhead at inference.
+
+![Refinement LoRA Accuracy Pareto](results_refine_lora/refine_lora_pareto_accuracy.png)
+![Refinement LoRA Convergence, WikiPPL & Speed](results_refine_lora/refine_lora_ppl_and_speed.png)
+![Refinement LoRA 100-Loop Dynamics](results_refine_lora/refine_lora_100loop_dynamics.png)
+
+### 10. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
 - Carrying `BipolarPulseLayer` membrane + slow-trace state across 64-token KV-cache resets yielded **`+14.41` PPL** recovery right after chunk boundaries (`67.36` vs. `81.76` when state is wiped) on `stream_bipolar_interleaved_sparse`, while exposing why unbounded soft reset requires hard-reset / bounded `tanh` clamping (implemented in `triton_stable_bipolar_kernel.py`).
 - Across all experiments, **15% sparse E/I wiring** matched or outperformed **100% all-to-all** connectivity.
 
@@ -142,12 +158,12 @@ To test whether adapting the transformer weights inside the looped core (`q/k/v/
 - `scattered_pulse.py`: `ScatteredPulseNodeGroup` and `ScatteredHybridLLM` for 30-layer randomly scattered dense/pulse nodes and cross-layer delayed E/I meshes (with optional stateful LIF carry & membrane telemetry).
 - `looped_pulse.py`: `DenseFeedbackBridge`, `PulseFeedbackBridge`, and `LoopedHybridLLM` for learned `L29 -> Bridge -> L0` multi-pass feedback anchored to `x_0`.
 - `middle_loop_pulse.py`: `MiddleLoopHybridLLM` for Inkling-style Prelude → Looped Middle Core (`<= 1/3` weights/layers) → Coda with v2 RMS-matched CoreBridge, pass embeddings, and cross-pass pulse fibers.
-- `lora_middle_loop.py`: `LoRALinear` (merge/unmerge), `FrozenScatteredBase`, and `LoRAMiddleLoopWrapper` for trainable middle-core `r=16` LoRA looping.
+- `lora_middle_loop.py`: `LoRALinear` (merge/unmerge + `enabled` pass-gating), `FrozenScatteredBase`, and `LoRAMiddleLoopWrapper` (`lora_active_from_pass`) for shared or Pass-2/3 Refinement LoRA middle-core looping.
 - `triton_pulse_kernel.py`: Fused Triton forward/backward kernels for unipolar full-discharge LIF (`122.5×` inf / `74.7×` train speedup).
 - `triton_bipolar_pulse_kernel.py`: Fused Triton forward/backward kernels with carried cross-chunk streaming state (`v`, `m`, `p_hist`).
 - `triton_stable_bipolar_kernel.py`: Explosion-proof hard-reset bounded bipolar two-timescale LIF Triton kernels (including `BLOCK_N=32` small-group support and `stable_bipolar_lif_infer_stateful` runtime-`T` stateful inference).
 - `hybrid_llm.py`: Hook-based `HybridPulseLLM` supporting interleaved (`[7, 15, 23]`), parallel stream (`256n`), all-to-all neurons, all-layer hub (`30 → 1`), and mixed pulse+MLP grafting.
-- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
+- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
 - `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, and Triton parity.
 
 ---
@@ -184,6 +200,9 @@ TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_middle_loop_
 
 # Train & evaluate from-scratch L11..18 LoRA Middle-Core Looping (merged for 0ms LoRA overhead)
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_lora_middle_loop_benchmark.py --steps 800 --train-loops 3
+
+# Train & evaluate warm-started Converged Pass-2/3 Refinement LoRA (reuses ./checkpoints)
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_converged_refine_lora_benchmark.py --ckpt-dir ./checkpoints --out-dir results_refine_lora --max-steps 2000 --train-loops 3
 ```
 
 ## License

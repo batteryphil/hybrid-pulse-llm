@@ -39,6 +39,7 @@ class LoRALinear(nn.Module):
         self.alpha = float(alpha)
         self.scaling = self.alpha / float(self.rank)
         self.merged = False
+        self.enabled: bool = True
 
         dev = self.base.weight.device
         self.lora_A = nn.Parameter(torch.empty(self.rank, base.in_features, device=dev, dtype=torch.float32))
@@ -47,7 +48,7 @@ class LoRALinear(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         out = self.base(x)
-        if self.merged:
+        if self.merged or not self.enabled:
             return out
         delta = F.linear(F.linear(x.float(), self.lora_A), self.lora_B) * self.scaling
         return out + delta.to(out.dtype)
@@ -159,11 +160,13 @@ class LoRAMiddleLoopWrapper(nn.Module):
         middle_model: MiddleLoopHybridLLM,
         lora_rank: int = 16,
         lora_alpha: float = 32.0,
+        lora_active_from_pass: int = 1,
     ) -> None:
         super().__init__()
         self.middle = middle_model
         self.lora_rank = int(lora_rank)
         self.lora_alpha = float(lora_alpha)
+        self.lora_active_from_pass = int(lora_active_from_pass)
         self.lora_modules = inject_middle_core_lora(
             middle_model.scattered.base_model,
             loop_start=middle_model.loop_start,
@@ -171,6 +174,14 @@ class LoRAMiddleLoopWrapper(nn.Module):
             rank=self.lora_rank,
             alpha=self.lora_alpha,
         )
+        if self.lora_active_from_pass > 1:
+            self.middle._pass_start_callback = self._on_pass_start
+            self._on_pass_start(1)
+
+    def _on_pass_start(self, pass_num: int) -> None:
+        active = pass_num >= self.lora_active_from_pass
+        for _, mod in self.lora_modules:
+            mod.enabled = active
 
     def forward(self, *args: Any, **kwargs: Any) -> Any:
         return self.middle(*args, **kwargs)
@@ -191,6 +202,18 @@ class LoRAMiddleLoopWrapper(nn.Module):
     def eval_carry_state(self, value: bool) -> None:
         self.middle.eval_carry_state = bool(value)
 
+    @property
+    def loop_start(self) -> int:
+        return self.middle.loop_start
+
+    @property
+    def loop_end(self) -> int:
+        return self.middle.loop_end
+
+    @property
+    def scattered(self) -> ScatteredHybridLLM | FrozenScatteredBase:
+        return self.middle.scattered
+
     def forward_middle_loops(self, *args: Any, **kwargs: Any) -> Any:
         return self.middle.forward_middle_loops(*args, **kwargs)
 
@@ -204,6 +227,11 @@ class LoRAMiddleLoopWrapper(nn.Module):
         self.middle.remove_hooks()
 
     def merge_lora(self) -> None:
+        if self.lora_active_from_pass > 1:
+            raise ValueError(
+                f"Cannot merge pass-gated LoRA (lora_active_from_pass={self.lora_active_from_pass}) "
+                "because Pass 1 requires LoRA disabled."
+            )
         merge_middle_core_lora(self.lora_modules)
 
     def unmerge_lora(self) -> None:
@@ -271,6 +299,7 @@ class LoRAMiddleLoopWrapper(nn.Module):
             return {
                 "lora_rank": self.lora_rank,
                 "lora_alpha": self.lora_alpha,
+                "lora_active_from_pass": self.lora_active_from_pass,
                 "lora_state": lora_sd,
                 "middle_adapter_state": self.middle.adapter_state_dict(),
             }

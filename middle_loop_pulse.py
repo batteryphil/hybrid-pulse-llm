@@ -106,6 +106,7 @@ class MiddleLoopHybridLLM(nn.Module):
         self.eval_carry_state: bool = False
         self._collect_stats: bool = False
         self._last_stats: list[dict[str, float]] = []
+        self._pass_start_callback: Any = None
 
     def forward_middle_loops(
         self,
@@ -200,6 +201,8 @@ class MiddleLoopHybridLLM(nn.Module):
                     else:
                         h_in = h_pre + gate.to(h_pre.dtype) * delta_core.to(h_pre.dtype)
 
+                if self._pass_start_callback is not None:
+                    self._pass_start_callback(k + 1)
                 self.scattered._emitted_pulses = list(prelude_pulses)
                 self.scattered._last_stats = list(prelude_stats)
                 h_cur = h_in
@@ -250,6 +253,8 @@ class MiddleLoopHybridLLM(nn.Module):
                     final_stats = list(self.scattered._last_stats)
         finally:
             self.scattered._emitted_pulses = []
+            if self._pass_start_callback is not None:
+                self._pass_start_callback(1)
 
         if self._collect_stats:
             if last_bridge_stats is not None:

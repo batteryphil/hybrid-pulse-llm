@@ -203,3 +203,111 @@ def test_lora_middle_loop_scope_bptt_causality_and_save_load(
         fresh_wrap.remove_hooks()
 
     wrap.remove_hooks()
+
+
+def test_pass_gated_refinement_lora_keeps_pass1_pure_and_refines_pass2_3() -> None:
+    import pytest
+    import torch.nn.functional as F
+
+    torch.manual_seed(17)
+    base = _tiny_llama(seed=17, num_layers=6)
+    scat = ScatteredHybridLLM(base, mode="scattered_cross_layer_mesh", seed=42)
+    for p in scat.modules_per_layer.parameters():
+        p.requires_grad_(False)
+
+    mid = MiddleLoopHybridLLM(
+        scat,
+        bridge_type="pulse",
+        k_bridge=16,
+        max_train_loops=3,
+        seed=77,
+        rms_match_bridge=True,
+        use_delta_input=True,
+        use_pass_embed=True,
+        use_pulse_feedback=True,
+    )
+    wrap = LoRAMiddleLoopWrapper(
+        mid,
+        lora_rank=8,
+        lora_alpha=16.0,
+        lora_active_from_pass=2,
+    )
+    assert wrap.lora_active_from_pass == 2
+
+    with pytest.raises(ValueError, match="Cannot merge pass-gated LoRA"):
+        wrap.merge_lora()
+
+    x = torch.randint(0, 128, (2, 10), dtype=torch.long)
+    targets = torch.randint(0, 128, (2, 10), dtype=torch.long)
+
+    wrap.eval()
+    with torch.no_grad():
+        pass1_before = wrap.forward_middle_loops(x, n_loops=3, readout_passes=(1, 2, 3))[1].clone()
+
+    wrap.train()
+    opt = torch.optim.AdamW(wrap.optimizer_param_groups(lora_lr=5e-3, bridge_lr=5e-3, adapter_lr=0.0))
+    for step_idx in range(3):
+        opt.zero_grad()
+        outs = wrap.forward_middle_loops(x, n_loops=3, readout_passes=(1, 2, 3), detach_between_loops=False)
+        loss = (
+            0.10 * F.cross_entropy(outs[1].view(-1, 128), targets.view(-1))
+            + 0.25 * F.cross_entropy(outs[2].view(-1, 128), targets.view(-1))
+            + 0.65 * F.cross_entropy(outs[3].view(-1, 128), targets.view(-1))
+        )
+        loss.backward()
+
+        assert any(mod.lora_B.grad is not None and mod.lora_B.grad.abs().sum().item() > 0 for _, mod in wrap.lora_modules)
+        if step_idx >= 1:
+            assert any(mod.lora_A.grad is not None and mod.lora_A.grad.abs().sum().item() > 0 for _, mod in wrap.lora_modules)
+            assert mid.loop_gates.grad is not None and mid.loop_gates.grad.abs().sum().item() > 0
+            assert mid.pass_embeds is not None and mid.pass_embeds.grad is not None and mid.pass_embeds.grad.abs().sum().item() > 0
+            w_cr = mid.bridge.group.w_cross_raw  # type: ignore[union-attr]
+            assert w_cr is not None and w_cr.grad is not None and w_cr.grad.abs().sum().item() > 0
+        opt.step()
+
+    wrap.eval()
+    with torch.no_grad():
+        outs_after = wrap.forward_middle_loops(x, n_loops=3, readout_passes=(1, 2, 3))
+        pass1_diff = float((outs_after[1] - pass1_before).abs().max().item())
+        assert pass1_diff == 0.0, f"Pass 1 drifted despite frozen scattered base + pass-2 LoRA gating: {pass1_diff}"
+
+        assert float((outs_after[2] - outs_after[1]).abs().max().item()) > 1e-4
+        assert float((outs_after[3] - outs_after[2]).abs().max().item()) > 1e-4
+
+        x_fut = x.clone()
+        x_fut[:, 5:] = (x_fut[:, 5:] + 19) % 128
+        o1 = wrap.forward_middle_loops(x, n_loops=3, readout_passes=(3,))[3][:, :5]
+        o2 = wrap.forward_middle_loops(x_fut, n_loops=3, readout_passes=(3,))[3][:, :5]
+        assert float((o1 - o2).abs().max().item()) == 0.0, "Pass-gated Refinement LoRA leaked future tokens"
+
+        payload = wrap.state_dict_payload()
+        assert payload["lora_active_from_pass"] == 2
+
+        fresh_base = _tiny_llama(seed=17, num_layers=6)
+        fresh_scat = ScatteredHybridLLM(fresh_base, mode="scattered_cross_layer_mesh", seed=42)
+        fresh_mid = MiddleLoopHybridLLM(
+            fresh_scat,
+            bridge_type="pulse",
+            k_bridge=16,
+            max_train_loops=3,
+            seed=77,
+            rms_match_bridge=True,
+            use_delta_input=True,
+            use_pass_embed=True,
+            use_pulse_feedback=True,
+        )
+        fresh_wrap = LoRAMiddleLoopWrapper(
+            fresh_mid,
+            lora_rank=8,
+            lora_alpha=16.0,
+            lora_active_from_pass=2,
+        )
+        fresh_wrap.load_state_dict_payload(payload)
+        fresh_wrap.eval()
+        o_reload = fresh_wrap.forward_middle_loops(x, n_loops=3, readout_passes=(1, 2, 3))
+        for p in (1, 2, 3):
+            assert torch.allclose(outs_after[p], o_reload[p], atol=1e-6)
+        fresh_wrap.remove_hooks()
+
+    wrap.remove_hooks()
+
