@@ -11,7 +11,11 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from pulse_layers import DenseAdapterControl
-from triton_stable_bipolar_kernel import stable_bipolar_lif
+from triton_stable_bipolar_kernel import (
+    stable_bipolar_lif,
+    stable_bipolar_lif_infer_stateful,
+    stable_bipolar_lif_reference,
+)
 
 
 SCATTERED_MODES = (
@@ -129,6 +133,26 @@ class ScatteredPulseNodeGroup(nn.Module):
         nn.init.zeros_(self.w_out.weight)
         self.gate = nn.Parameter(torch.tensor(float(gate_init)))
         self.last_stats: dict[str, float] | None = None
+        self.carry_state: bool = False
+        self.record_membrane_stats: bool = False
+        self._lif_state: tuple[torch.Tensor, ...] | None = None
+
+    def reset_state(self) -> None:
+        """Clear any carried LIF membrane, slow trace, and pulse history state."""
+        self._lif_state = None
+
+    def get_state(self) -> tuple[torch.Tensor, ...] | None:
+        """Return a detached clone of the carried LIF state tuple, if present."""
+        if self._lif_state is None:
+            return None
+        return tuple(t.detach().clone() for t in self._lif_state)
+
+    def set_state(self, state: tuple[torch.Tensor, ...] | None) -> None:
+        """Restore a carried LIF state tuple (or None to clear)."""
+        if state is None:
+            self._lif_state = None
+        else:
+            self._lif_state = tuple(t.detach().clone() for t in state)
 
     def _causal_delay_mix(self, tensor: torch.Tensor, logits: torch.Tensor) -> torch.Tensor:
         seq_len = tensor.shape[1]
@@ -168,16 +192,47 @@ class ScatteredPulseNodeGroup(nn.Module):
         alpha = F.softmax(self.rec_delay_logits, dim=1)
         beta_slow = 0.5 * torch.sigmoid(self.slow_mix_logit)
 
-        p = stable_bipolar_lif(
-            u_g,
-            w_rec_eff,
-            decay_fast,
-            decay_slow,
-            thresh,
-            alpha,
-            beta_slow,
-            use_triton=self.use_triton,
-        ).squeeze(2)
+        next_state: tuple[torch.Tensor, ...] | None = None
+        if self.carry_state or self.record_membrane_stats:
+            init_st = self._lif_state if self.carry_state else None
+            if not torch.is_grad_enabled():
+                p_raw, next_state = stable_bipolar_lif_infer_stateful(
+                    u_g,
+                    w_rec_eff,
+                    decay_fast,
+                    decay_slow,
+                    thresh,
+                    alpha,
+                    beta_slow,
+                    init_state=init_st,
+                    use_triton=self.use_triton,
+                )
+            else:
+                p_raw, next_state = stable_bipolar_lif_reference(
+                    u_g,
+                    w_rec_eff,
+                    decay_fast,
+                    decay_slow,
+                    thresh,
+                    alpha,
+                    beta_slow,
+                    init_state=init_st,  # type: ignore[arg-type]
+                    return_state=True,
+                )
+            p = p_raw.squeeze(2)
+            if self.carry_state:
+                self._lif_state = next_state
+        else:
+            p = stable_bipolar_lif(
+                u_g,
+                w_rec_eff,
+                decay_fast,
+                decay_slow,
+                thresh,
+                alpha,
+                beta_slow,
+                use_triton=self.use_triton,
+            ).squeeze(2)
 
         delta = self.gate * self.w_out(p)
         out = x + delta.to(x.dtype)
@@ -193,7 +248,7 @@ class ScatteredPulseNodeGroup(nn.Module):
             e_rate = float(active[:, :, : self.n_exc].mean().item())
             i_rate = float(active[:, :, self.n_exc :].mean().item()) if self.n_inh > 0 else 0.0
             rel_delta = float((delta.detach().norm() / (x_f.norm() + 1e-8)).item())
-            self.last_stats = {
+            stats_dict: dict[str, float] = {
                 "fire_rate": fire_rate,
                 "pos_fire_rate": pos_rate,
                 "neg_fire_rate": neg_rate,
@@ -202,6 +257,17 @@ class ScatteredPulseNodeGroup(nn.Module):
                 "sparsity": 1.0 - fire_rate,
                 "rel_delta_norm": rel_delta,
             }
+            if next_state is not None:
+                v_state, m_state = next_state[0], next_state[1]
+                stats_dict.update(
+                    {
+                        "v_abs_mean": float(v_state.abs().mean().item()),
+                        "v_abs_max": float(v_state.abs().max().item()),
+                        "m_abs_mean": float(m_state.abs().mean().item()),
+                        "m_mean": float(m_state.mean().item()),
+                    }
+                )
+            self.last_stats = stats_dict
         else:
             self.last_stats = None
 
@@ -331,6 +397,44 @@ class ScatteredHybridLLM(nn.Module):
 
     def get_last_stats(self) -> list[dict[str, float]]:
         return list(self._last_stats)
+
+    def set_carry_state(self, enabled: bool) -> None:
+        """Enable or disable carrying LIF state across forward calls on pulse groups."""
+        flag = bool(enabled)
+        for mod in self.modules_per_layer:
+            if isinstance(mod, ScatteredPulseNodeGroup):
+                mod.carry_state = flag
+                if not flag:
+                    mod.reset_state()
+
+    def set_record_membrane_stats(self, enabled: bool) -> None:
+        """Enable or disable recording membrane/slow-trace stats even when carry_state is False."""
+        flag = bool(enabled)
+        for mod in self.modules_per_layer:
+            if isinstance(mod, ScatteredPulseNodeGroup):
+                mod.record_membrane_stats = flag
+
+    def reset_states(self) -> None:
+        """Reset all carried LIF states across all layers."""
+        for mod in self.modules_per_layer:
+            if isinstance(mod, ScatteredPulseNodeGroup):
+                mod.reset_state()
+
+    def snapshot_states(self) -> list[tuple[torch.Tensor, ...] | None]:
+        """Snapshot carried LIF states across all layers."""
+        snap: list[tuple[torch.Tensor, ...] | None] = []
+        for mod in self.modules_per_layer:
+            if isinstance(mod, ScatteredPulseNodeGroup):
+                snap.append(mod.get_state())
+            else:
+                snap.append(None)
+        return snap
+
+    def restore_states(self, snap: list[tuple[torch.Tensor, ...] | None]) -> None:
+        """Restore previously snapshotted LIF states across all layers."""
+        for mod, st in zip(self.modules_per_layer, snap):
+            if isinstance(mod, ScatteredPulseNodeGroup):
+                mod.set_state(st)
 
     def trainable_parameter_count(self) -> int:
         return sum(p.numel() for p in self.parameters() if p.requires_grad)

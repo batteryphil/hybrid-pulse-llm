@@ -46,7 +46,28 @@ Instead of concentrating adapters in 3 layers (`[7, 15, 23]`), we randomly distr
 ![Concentrated vs Scattered Benchmarks](results_scattered/scattered_vs_concentrated_benchmarks.png)
 ![Scattered Perplexity, Speed & Sparsity](results_scattered/scattered_sparsity_and_speed.png)
 
-### 4. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
+### 4. 100-Iteration Closed-Loop Feedback Dynamics (`output -> input × 100`)
+To probe nonlinear attractors, memory retention, E/I balance, and collapse resistance when each model feeds its own output straight back into its input **100 consecutive times**, we evaluated all 6 conditions across **Raw Direct Latent**, **RMS-Matched Latent (+ `1e-4` Lyapunov chaos probe)**, **Soft Probability→Embedding**, and **Discrete 20-Token Self-Feeding Text Loops**:
+
+| Condition | RMS Eff Rank | RMS Final Δ | Lyapunov (`log10` ratio) | RMS Crystallize Iter (sci / fac / cre) | Science Greedy Lock (Tail-20 Div%) | Science Sampled Tail-20 Div% (`cos_seed`) |
+|---|---:|---:|---:|---:|---|---:|
+| `baseline_frozen` | 1.20 | 0.0088 | `+1.97` | `12 / 10 / 16` | Iter 15, p=4 (4.0%) | 87.1% (`0.373`) |
+| `scattered_dense_mlp_500k` | **2.21** | **0.1813** | **`+3.83`** | `None / 28 / None` | Iter 14, p=4 (13.7%) | 95.4% (`0.148`) |
+| `scattered_pulse_stateless` | 1.35 | 0.0091 | `+2.39` | `58 / 29 / 38` | Iter 18, p=1 (3.4%) | 94.8% (`0.481`) |
+| `scattered_pulse_stateful` | 1.36 | 0.0106 | `+2.95` | **`67 / 12 / 61`** | Iter 36, **p=22** (17.7%) | 87.8% (`0.421`) |
+| `scattered_mesh_stateless` | 1.37 | 0.0098 | **`+2.06`** | `46 / 42 / 20` | **Iter 99, p=43 (21.4%)** | 90.7% (`0.486`) |
+| `scattered_mesh_stateful` | 1.36 | 0.0101 | `+2.40` | `38 / 12 / 14` | Iter 12, p=9 (8.6%) | **96.5% (`0.561`)** |
+
+- **Metastable Transient → Synchronized Phase-Transition Crystallization:** `baseline_frozen` collapses into a rank-1.20 underscore void (`________`) by loops `10–16`, whereas `scattered_dense_mlp_500k` churns chaotically (`lyap=+3.83`, never settling on 2 of 3 prompts). Scattered Pulse/Mesh models occupy the edge between them: sustaining high-rank active exploration for `20–67` iterations before snapping simultaneously across all 30 layers with a sharp bipolar polarity inversion (`L29`: `+ → -`, `L27`: `- → +`, `L24`: `+ → -`).
+- **Zero NaNs Across 100 Raw Unscaled Loops:** Feeding unscaled `norm(h_29)` directly into `inputs_embeds` stabilized cleanly at `RMS = 2.16–2.19` with zero explosions across all 6 conditions.
+- **Cross-Layer E/I Damping & Persistent E/I Separation:** Adding 15% sparse delayed cross-layer E/I fibers damped chaotic sensitivity (`+2.95 → +2.40` stateful; `+2.39 → +2.06` stateless) and produced a persistent **`+7.0%` E/I firing separation** (`E=0.713` vs `I=0.643` in `scattered_mesh_stateful`), whereas uncoupled `scattered_pulse_stateful` locked at `E=0.664 ≈ I=0.666`.
+- **Hard-Reset Period-2 Rhythm:** Carrying LIF membrane + slow traces produces a visible `f = 0.50` cycles/iter spectral rebound in `scattered_pulse_stateful` from hard reset + recharge across loops.
+- **Discrete Text Self-Feeding:** `scattered_mesh_stateless` ran **99 of 100** greedy loops before repeating (period-43 orbit, `21.4%` tail-20 diversity); `scattered_pulse_stateful` stayed on physics in a 22-step `kinetic ↔ potential` orbit (iter 36); and under sampled `T=0.7` feedback, `scattered_mesh_stateful` achieved both the highest late-loop diversity (**96.5%**) and strongest semantic retention to the science seed (`cos=0.561` vs `0.148` for Dense MLP).
+
+![100-Iteration Latent Feedback Dynamics](results_feedback/latent_feedback_dynamics.png)
+![30x100 Spatiotemporal Pulse Heatmaps](results_feedback/pulse_spatiotemporal_heatmaps.png)
+
+### 5. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
 - Carrying `BipolarPulseLayer` membrane + slow-trace state across 64-token KV-cache resets yielded **`+14.41` PPL** recovery right after chunk boundaries (`67.36` vs. `81.76` when state is wiped) on `stream_bipolar_interleaved_sparse`, while exposing why unbounded soft reset requires hard-reset / bounded `tanh` clamping (implemented in `triton_stable_bipolar_kernel.py`).
 - Across all experiments, **15% sparse E/I wiring** matched or outperformed **100% all-to-all** connectivity.
 
@@ -55,13 +76,13 @@ Instead of concentrating adapters in 3 layers (`[7, 15, 23]`), we randomly distr
 ## Repository Layout
 
 - `pulse_layers.py`: `NumericalPulseLayer`, `FusedNumericalPulseLayer`, `BipolarPulseLayer`, `StableBipolarPulseLayer`, and `DenseAdapterControl`.
-- `scattered_pulse.py`: `ScatteredPulseNodeGroup` and `ScatteredHybridLLM` for 30-layer randomly scattered dense/pulse nodes and cross-layer delayed E/I meshes.
+- `scattered_pulse.py`: `ScatteredPulseNodeGroup` and `ScatteredHybridLLM` for 30-layer randomly scattered dense/pulse nodes and cross-layer delayed E/I meshes (with optional stateful LIF carry & membrane telemetry).
 - `triton_pulse_kernel.py`: Fused Triton forward/backward kernels for unipolar full-discharge LIF (`122.5×` inf / `74.7×` train speedup).
 - `triton_bipolar_pulse_kernel.py`: Fused Triton forward/backward kernels with carried cross-chunk streaming state (`v`, `m`, `p_hist`).
-- `triton_stable_bipolar_kernel.py`: Explosion-proof hard-reset bounded bipolar two-timescale LIF Triton kernels (including `BLOCK_N=32` small-group support for `1 <= n_neurons <= 32`).
+- `triton_stable_bipolar_kernel.py`: Explosion-proof hard-reset bounded bipolar two-timescale LIF Triton kernels (including `BLOCK_N=32` small-group support and `stable_bipolar_lif_infer_stateful` runtime-`T` stateful inference).
 - `hybrid_llm.py`: Hook-based `HybridPulseLLM` supporting interleaved (`[7, 15, 23]`), parallel stream (`256n`), all-to-all neurons, all-layer hub (`30 → 1`), and mixed pulse+MLP grafting.
-- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`: Reproducible benchmark scripts.
-- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, and Triton vs. PyTorch forward/backward gradient parity.
+- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`: Reproducible benchmark & 100-loop dynamical feedback scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
+- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, and Triton vs. PyTorch forward/backward & stateful parity.
 
 ---
 
@@ -82,6 +103,9 @@ TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_smartness_be
 
 # Run the converged 1,200-step scattered 30-layer intelligence benchmark
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_scattered_benchmark.py
+
+# Run the 100-iteration closed-loop feedback dynamics suite (caches adapters in ./checkpoints)
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_feedback_experiment.py --iters 100
 ```
 
 ## License
