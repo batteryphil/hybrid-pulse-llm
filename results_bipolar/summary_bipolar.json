@@ -1,0 +1,518 @@
+{
+  "model_id": "HuggingFaceTB/SmolLM2-135M",
+  "gpu_name": "AMD Radeon RX 9060 XT",
+  "seq_len": 256,
+  "chunk_len": 64,
+  "train_steps": 300,
+  "tokens_trained": 614400,
+  "full_attention": {
+    "baseline_frozen": {
+      "name": "baseline_frozen",
+      "mode": "baseline_frozen",
+      "label": "Frozen Base",
+      "trainable_params": 0,
+      "val_ppl": 23.180536215654158,
+      "test_ppl": 32.13931726716185,
+      "ms_per_seq": 30.381778799346648,
+      "tok_per_sec": 8426.10308273014,
+      "peak_vram_mb": 362.49853515625,
+      "train_time_sec": 0.0,
+      "train_curve": {
+        "steps": [],
+        "losses": []
+      },
+      "pulse_stats": null,
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to do things that were previously impossible. Electricity was used to power the telegraph, the telephone, and the light bulb.\n\nThe invention of electricity also changed the way people lived."
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network.\n\nThe network is trained to predict the next state of the network by using the timing delays.\n\nThe network is trained to"
+        }
+      ]
+    },
+    "control_dense_mlp_500k": {
+      "name": "control_dense_mlp_500k",
+      "mode": "control_dense_mlp",
+      "label": "Dense MLP (500K)",
+      "trainable_params": 499827,
+      "val_ppl": 12.4383881886451,
+      "test_ppl": 15.57473637095768,
+      "ms_per_seq": 32.44829314935487,
+      "tok_per_sec": 7889.475074133129,
+      "peak_vram_mb": 1493.72265625,
+      "train_time_sec": 44.161618479003664,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          3.486547589302063,
+          3.386107218892951,
+          3.0826414227485657,
+          3.0211418509483337,
+          2.9706443309783936,
+          2.973747706413269,
+          2.9835272133350372,
+          3.0251066267490385,
+          2.8808720767498017,
+          2.9342034101486205,
+          2.9059582233428953,
+          2.924291676282883,
+          2.955200433731079,
+          2.988466089963913,
+          2.9272556066513062,
+          2.8525307416915893
+        ]
+      },
+      "pulse_stats": null,
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to use electricity to power their homes , and it also allowed them to use electricity to power their cars ."
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the system . The timing delay is a measure of the time between the start of a state and the start of the next state . The timing delay is"
+        }
+      ]
+    },
+    "bipolar_interleaved_sparse": {
+      "name": "bipolar_interleaved_sparse",
+      "mode": "hybrid_interleaved_sparse",
+      "label": "Bipolar Sparse (498K)",
+      "trainable_params": 498243,
+      "val_ppl": 16.08895077420969,
+      "test_ppl": 21.352831701567926,
+      "ms_per_seq": 33.861569649889134,
+      "tok_per_sec": 7560.192945776162,
+      "peak_vram_mb": 1496.1728515625,
+      "train_time_sec": 52.98986202699598,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          3.486547589302063,
+          13.568375587463379,
+          9.036857008934021,
+          12.31656563282013,
+          8.452664935588837,
+          8.347092771530152,
+          8.108558130264282,
+          6.542768490314484,
+          4.951717406511307,
+          3.653477466106415,
+          3.440315079689026,
+          3.2619546473026277,
+          3.2498356282711027,
+          3.272102361917496,
+          3.4095714569091795,
+          3.137603425979614
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.45205338795979816,
+        "pos_fire_rate": 0.22894112269083658,
+        "neg_fire_rate": 0.22311226526896158,
+        "e_fire_rate": 0.4447099423656861,
+        "i_fire_rate": 0.48086236665646237,
+        "sparsity": 0.5479466120402018,
+        "rel_delta_norm": 0.061728864103012406
+      },
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to do things that were previously impossible. Electricity was used to power the telegraph, the telephone, and the light bulb.\n\nThe invention of electricity was a great discovery because it allowed"
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network.\n\nThe network is trained to predict the next state of the network by using the previous state as a reference. The network is then"
+        }
+      ]
+    },
+    "bipolar_interleaved_all_to_all": {
+      "name": "bipolar_interleaved_all_to_all",
+      "mode": "hybrid_all_to_all_neurons",
+      "label": "Bipolar All-to-All (498K)",
+      "trainable_params": 498243,
+      "val_ppl": 2366.5698689594237,
+      "test_ppl": 2391.0975022401885,
+      "ms_per_seq": 34.858442400582135,
+      "tok_per_sec": 7343.988496620974,
+      "peak_vram_mb": 1499.4228515625,
+      "train_time_sec": 50.66655411297688,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          3.486547589302063,
+          25.864769408577367,
+          15.305772280693054,
+          14.628073477745057,
+          12.625121569633484,
+          10.418013882637023,
+          11.655752658843994,
+          10.079949223995209,
+          8.72379528284073,
+          8.953152918815613,
+          8.753889524936676,
+          9.460267114639283,
+          8.859005439281464,
+          8.379192912578583,
+          8.289394807815551,
+          8.29247144460678
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.7961430549621582,
+        "pos_fire_rate": 0.4915008544921875,
+        "neg_fire_rate": 0.3046422004699707,
+        "e_fire_rate": 0.7558685714999834,
+        "i_fire_rate": 0.9541430696845055,
+        "sparsity": 0.2038569450378418,
+        "rel_delta_norm": 1717418037.5000687
+      },
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to do things that were previously impossible. Electricity was used to power the telegraph, the telephone, and the light bulb.\n\nThe invention of electricity also changed the way people lived."
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network.\n\nThe network is trained to predict the next state of the network by using the timing delays.\n\nThe network is trained to"
+        }
+      ]
+    }
+  },
+  "streaming_4x64": {
+    "stream_baseline_frozen": {
+      "name": "stream_baseline_frozen",
+      "mode": "baseline_frozen",
+      "label": "Stream Frozen",
+      "trainable_params": 0,
+      "val_ppl_all": 43.2360009860481,
+      "val_ppl_c234": 44.343429472214545,
+      "test_ppl_all": 59.79720635792568,
+      "test_ppl_c234": 59.4173972743144,
+      "test_ppl_boundary": 144.0938703616624,
+      "test_ppl_c234_reset": null,
+      "test_ppl_boundary_reset": null,
+      "memory_gain_c234_ppl": null,
+      "memory_gain_boundary_ppl": null,
+      "ms_per_seq": 126.51105344993994,
+      "tok_per_sec": 2023.5386001374059,
+      "peak_vram_mb": 423.47509765625,
+      "train_time_sec": 0.0,
+      "train_curve": {
+        "steps": [],
+        "losses": []
+      },
+      "pulse_stats": null
+    },
+    "stream_dense_mlp_500k": {
+      "name": "stream_dense_mlp_500k",
+      "mode": "control_dense_mlp",
+      "label": "Stream Dense MLP",
+      "trainable_params": 499827,
+      "val_ppl_all": 19.118578994019842,
+      "val_ppl_c234": 19.665694668950113,
+      "test_ppl_all": 22.615497575000497,
+      "test_ppl_c234": 22.497471763370566,
+      "test_ppl_boundary": 44.80615214656334,
+      "test_ppl_c234_reset": null,
+      "test_ppl_boundary_reset": null,
+      "memory_gain_c234_ppl": null,
+      "memory_gain_boundary_ppl": null,
+      "ms_per_seq": 127.31014380115086,
+      "tok_per_sec": 2010.8374113523375,
+      "peak_vram_mb": 1119.73291015625,
+      "train_time_sec": 171.46659322298365,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          4.073601007461548,
+          3.9481031831942106,
+          3.541760230064392,
+          3.4766314029693604,
+          3.3835740625858306,
+          3.3899928271770476,
+          3.3942198634147642,
+          3.43467555642128,
+          3.273290979862213,
+          3.3521593391895292,
+          3.308026933670044,
+          3.3236440300941466,
+          3.3583085358142855,
+          3.3915192544460298,
+          3.3297368764877318,
+          3.268782985210419
+        ]
+      },
+      "pulse_stats": null
+    },
+    "stream_bipolar_interleaved_sparse": {
+      "name": "stream_bipolar_interleaved_sparse",
+      "mode": "hybrid_interleaved_sparse",
+      "label": "Stream Bipolar Sparse",
+      "trainable_params": 498243,
+      "val_ppl_all": 25.916884050888083,
+      "val_ppl_c234": 26.27916034320347,
+      "test_ppl_all": 32.65246484969787,
+      "test_ppl_c234": 31.866598987909725,
+      "test_ppl_boundary": 67.3561971108504,
+      "test_ppl_c234_reset": 33.70823525757878,
+      "test_ppl_boundary_reset": 81.76120558042257,
+      "memory_gain_c234_ppl": 1.8416362696690527,
+      "memory_gain_boundary_ppl": 14.405008469572167,
+      "ms_per_seq": 139.6435692498926,
+      "tok_per_sec": 1833.2387332630205,
+      "peak_vram_mb": 1125.08984375,
+      "train_time_sec": 188.43555180699332,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          4.073601007461548,
+          13.909899134384958,
+          9.752114534378052,
+          9.25740714073181,
+          8.735335433483124,
+          7.8664453506469725,
+          6.901580083370209,
+          5.4424297451972965,
+          3.955708605051041,
+          4.045187145471573,
+          3.7121729850769043,
+          3.6861384928226473,
+          3.674340081214905,
+          3.6997922360897064,
+          3.6365556716918945,
+          3.583086460828781
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.4886210759480794,
+        "pos_fire_rate": 0.21458212534586588,
+        "neg_fire_rate": 0.27403895060221356,
+        "e_fire_rate": 0.4788660941024621,
+        "i_fire_rate": 0.5268907006829977,
+        "sparsity": 0.5113789240519205,
+        "rel_delta_norm": 0.054390226900674556
+      }
+    },
+    "stream_bipolar_all_to_all": {
+      "name": "stream_bipolar_all_to_all",
+      "mode": "hybrid_all_to_all_neurons",
+      "label": "Stream Bipolar All2All",
+      "trainable_params": 498243,
+      "val_ppl_all": 617.781495964105,
+      "val_ppl_c234": 1242.7818564712716,
+      "test_ppl_all": 464.67394764117495,
+      "test_ppl_c234": 843.7876557154141,
+      "test_ppl_boundary": 947.960370438542,
+      "test_ppl_c234_reset": 91.2596536856595,
+      "test_ppl_boundary_reset": 121.30221870256443,
+      "memory_gain_c234_ppl": -752.5280020297546,
+      "memory_gain_boundary_ppl": -826.6581517359775,
+      "ms_per_seq": 135.82944009976927,
+      "tok_per_sec": 1884.7165961367668,
+      "peak_vram_mb": 1125.08984375,
+      "train_time_sec": 186.65819606900914,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          4.073601007461548,
+          15.892157956173545,
+          13.980875182151795,
+          13.6688716173172,
+          11.277117919921874,
+          9.829649567604065,
+          10.863227438926696,
+          8.629972231388091,
+          8.50494818687439,
+          9.108440113067626,
+          8.93475615978241,
+          8.81856130361557,
+          7.404364120960236,
+          6.787345671653748,
+          6.958883702754974,
+          6.646173989772796
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.7240331967671713,
+        "pos_fire_rate": 0.2949029604593913,
+        "neg_fire_rate": 0.42913023630777997,
+        "e_fire_rate": 0.66764484733964,
+        "i_fire_rate": 0.9452491526802381,
+        "sparsity": 0.2759668032328288,
+        "rel_delta_norm": 1247.8823602469265
+      }
+    },
+    "stream_bipolar_parallel": {
+      "name": "stream_bipolar_parallel",
+      "mode": "hybrid_parallel_stream",
+      "label": "Stream Bipolar Parallel",
+      "trainable_params": 331585,
+      "val_ppl_all": 29.581071731166862,
+      "val_ppl_c234": 30.087993727928104,
+      "test_ppl_all": 38.415469760204935,
+      "test_ppl_c234": 37.912219877371264,
+      "test_ppl_boundary": 79.95705390280617,
+      "test_ppl_c234_reset": 38.800500545700565,
+      "test_ppl_boundary_reset": 86.86533837625254,
+      "memory_gain_c234_ppl": 0.8882806683293012,
+      "memory_gain_boundary_ppl": 6.908284473446372,
+      "ms_per_seq": 126.72468399978243,
+      "tok_per_sec": 2020.127349462868,
+      "peak_vram_mb": 744.01513671875,
+      "train_time_sec": 88.96194081299473,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          4.073601007461548,
+          42187486.3357767,
+          1508914.9412373067,
+          45733.71097351312,
+          13368.318957078456,
+          3937.658330345154,
+          1353.910612976551,
+          463.22676475048064,
+          107.93637279272079,
+          3.9989069044589995,
+          3.8255499720573427,
+          3.7951626658439634,
+          3.796821081638336,
+          3.825063145160675,
+          3.7673206865787505,
+          3.7109811186790465
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.31499743461608887,
+        "pos_fire_rate": 0.14345765113830566,
+        "neg_fire_rate": 0.1715397834777832,
+        "e_fire_rate": 0.2912047216668725,
+        "i_fire_rate": 0.40833812206983566,
+        "sparsity": 0.6850025653839111,
+        "rel_delta_norm": 2.7858274057507515
+      }
+    }
+  }
+}

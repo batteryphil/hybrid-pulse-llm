@@ -9,6 +9,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from pulse_layers import (
+    BipolarPulseLayer,
     DenseAdapterControl,
     FusedNumericalPulseLayer,
     NumericalPulseLayer,
@@ -49,6 +50,8 @@ class HybridPulseLLM(nn.Module):
         seed: int = 42,
         use_fused: bool = False,
         gate_init: float = 0.1,
+        pulse_variant: str | None = None,
+        persistent_state: bool = False,
     ) -> None:
         super().__init__()
         if mode not in VALID_MODES:
@@ -56,8 +59,14 @@ class HybridPulseLLM(nn.Module):
 
         self.base_model = base_model
         self.mode = mode
-        self.use_fused = use_fused
+        if pulse_variant is None:
+            pulse_variant = "fused" if use_fused else "v1"
+        if pulse_variant not in ("v1", "fused", "bipolar"):
+            raise ValueError(f"Unknown pulse_variant={pulse_variant!r}")
+        self.pulse_variant = pulse_variant
+        self.use_fused = pulse_variant != "v1"
         self.gate_init = gate_init
+        self.persistent_state = persistent_state
         for p in self.base_model.parameters():
             p.requires_grad_(False)
 
@@ -93,8 +102,18 @@ class HybridPulseLLM(nn.Module):
 
     def _make_pulse_layer(
         self, n_neurons: int, connectivity: str, seed: int
-    ) -> NumericalPulseLayer | FusedNumericalPulseLayer:
-        if self.use_fused:
+    ) -> NumericalPulseLayer | FusedNumericalPulseLayer | BipolarPulseLayer:
+        if self.pulse_variant == "bipolar":
+            return BipolarPulseLayer(
+                d_model=self.d_model,
+                n_neurons=n_neurons,
+                n_delays=4,
+                connectivity=connectivity,
+                sparsity_p=0.15,
+                gate_init=self.gate_init,
+                seed=seed,
+            )
+        if self.pulse_variant == "fused":
             return FusedNumericalPulseLayer(
                 d_model=self.d_model,
                 n_neurons=n_neurons,
@@ -165,12 +184,24 @@ class HybridPulseLLM(nn.Module):
             )
             return
 
-    def _run_pulse_module(self, mod: NumericalPulseLayer, x: torch.Tensor) -> torch.Tensor:
-        out = mod(
-            x,
-            enable_fast_stdp=self.enable_fast_stdp,
-            return_stats=self.collect_stats,
-        )
+    def _run_pulse_module(
+        self,
+        mod: NumericalPulseLayer | FusedNumericalPulseLayer | BipolarPulseLayer,
+        x: torch.Tensor,
+    ) -> torch.Tensor:
+        if isinstance(mod, BipolarPulseLayer):
+            out = mod(
+                x,
+                enable_fast_stdp=self.enable_fast_stdp,
+                return_stats=self.collect_stats,
+                persistent_state=self.persistent_state,
+            )
+        else:
+            out = mod(
+                x,
+                enable_fast_stdp=self.enable_fast_stdp,
+                return_stats=self.collect_stats,
+            )
         if self.collect_stats:
             out_t, stats = out  # type: ignore[misc]
             self._last_stats.append(stats)
@@ -244,6 +275,17 @@ class HybridPulseLLM(nn.Module):
         self.enable_fast_stdp = bool(enabled)
         for pl in self.pulse_layers:
             pl.reset_fast_weights()
+
+    def set_persistent_state(self, enabled: bool) -> None:
+        """Toggle cross-chunk persistent streaming state and reset buffers."""
+        self.persistent_state = bool(enabled)
+        self.reset_stream_state()
+
+    def reset_stream_state(self) -> None:
+        """Clear carried streaming state across all BipolarPulseLayer modules."""
+        for pl in self.pulse_layers:
+            if isinstance(pl, BipolarPulseLayer):
+                pl.reset_stream_state()
 
     def set_collect_stats(self, enabled: bool) -> None:
         """Toggle pulse firing/sparsity statistics collection."""

@@ -26,3 +26,8 @@ Run Triton-fused GPU benchmarks (Micro-benchmark + Full Attention + Window-8 Loc
 ```bash
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 HF_HOME=/data/huggingface_cache MPLBACKEND=Agg /home/phil/.gemini/antigravity/scratch/venv/bin/python run_fused_experiments.py
 ```
+
+Run Bipolar Soft-Reset + Cross-Chunk Streaming GPU benchmarks:
+```bash
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 HF_HOME=/data/huggingface_cache MPLBACKEND=Agg /home/phil/.gemini/antigravity/scratch/venv/bin/python run_streaming_bipolar_experiments.py
+```
