@@ -1,0 +1,619 @@
+{
+  "model_id": "HuggingFaceTB/SmolLM2-135M",
+  "gpu_name": "AMD Radeon RX 9060 XT",
+  "seq_len": 256,
+  "train_steps": 300,
+  "tokens_trained": 614400,
+  "microbenchmark": {
+    "python_inf_fwd_ms": 77.16185211902484,
+    "triton_inf_fwd_ms": 0.6296735582873225,
+    "inf_speedup": 122.54262721290193,
+    "python_train_fwd_bwd_ms": 225.03374939939627,
+    "triton_train_fwd_bwd_ms": 3.0113854678347707,
+    "train_speedup": 74.72764672707235
+  },
+  "full_attention": {
+    "baseline_frozen": {
+      "name": "baseline_frozen",
+      "mode": "baseline_frozen",
+      "label": "Frozen Base",
+      "trainable_params": 0,
+      "val_ppl": 23.18053668704665,
+      "test_ppl": 32.13931789820037,
+      "ms_per_seq": 32.00708470249083,
+      "tok_per_sec": 7998.22921642338,
+      "peak_vram_mb": 1410.623046875,
+      "train_time_sec": 0.0,
+      "train_curve": {
+        "steps": [],
+        "losses": []
+      },
+      "pulse_stats": null,
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to do things that were previously impossible. Electricity was used to power the telegraph, the telephone, and the light bulb.\n\nThe invention of electricity also changed the way people lived."
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network.\n\nThe network is trained to predict the next state of the network by using the timing delays.\n\nThe network is trained to"
+        }
+      ]
+    },
+    "control_dense_mlp": {
+      "name": "control_dense_mlp",
+      "mode": "control_dense_mlp",
+      "label": "Dense MLP (3x)",
+      "trainable_params": 641646,
+      "val_ppl": 12.429078327612975,
+      "test_ppl": 15.492407768194019,
+      "ms_per_seq": 32.65462399867829,
+      "tok_per_sec": 7839.624795874597,
+      "peak_vram_mb": 1538.93994140625,
+      "train_time_sec": 43.37340458697872,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          3.486547350883484,
+          3.370348284119054,
+          3.0705266296863556,
+          3.0137413263320925,
+          2.9640612959861756,
+          2.9689413011074066,
+          2.979980540275574,
+          3.0210375785827637,
+          2.8772964239120484,
+          2.9303630530834197,
+          2.9012739956378937,
+          2.9204308867454527,
+          2.9520190179347994,
+          2.983980232477188,
+          2.9226642370224,
+          2.84754364490509
+        ]
+      },
+      "pulse_stats": null,
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to control their environment . The discovery of electricity also changed the way people lived , and the way they thought about the world ."
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the system . The timing delays are also used to learn the state of the system in the future ."
+        }
+      ]
+    },
+    "hybrid_interleaved_sparse": {
+      "name": "hybrid_interleaved_sparse",
+      "mode": "hybrid_interleaved_sparse",
+      "label": "Interleaved Sparse (3x)",
+      "trainable_params": 497475,
+      "val_ppl": 13.284038869656605,
+      "test_ppl": 16.800698967326213,
+      "ms_per_seq": 33.6659778986359,
+      "tok_per_sec": 7604.115964514215,
+      "peak_vram_mb": 1536.919921875,
+      "train_time_sec": 46.94551604799926,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          3.486547350883484,
+          3.3901454398506568,
+          3.2040696501731873,
+          3.155759447813034,
+          3.0966043055057524,
+          3.0897117853164673,
+          3.0855190634727476,
+          3.122587203979492,
+          2.9690629720687864,
+          3.0208646297454833,
+          2.98399903178215,
+          3.002247679233551,
+          3.031283813714981,
+          3.0652312099933625,
+          3.004881590604782,
+          2.9300849974155425
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.2616262435913086,
+        "e_fire_rate": 0.2035189432402452,
+        "i_fire_rate": 0.48958569889267284,
+        "sparsity": 0.7383737564086914,
+        "rel_delta_norm": 0.06755435600643978
+      },
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to do things that were previously impossible. Electricity was used to power the telegraph, the telephone, and the light bulb. It was also used to power the first electric car, the electric"
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network. The network is then able to predict the next state of the network by using the previous state of the network.\n\nThe network is"
+        }
+      ]
+    },
+    "hybrid_parallel_stream": {
+      "name": "hybrid_parallel_stream",
+      "mode": "hybrid_parallel_stream",
+      "label": "Parallel (256n)",
+      "trainable_params": 331073,
+      "val_ppl": 16.6239533804862,
+      "test_ppl": 21.630001979718347,
+      "ms_per_seq": 33.142111549386755,
+      "tok_per_sec": 7724.311699890374,
+      "peak_vram_mb": 1534.31201171875,
+      "train_time_sec": 30.475656801019795,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          3.486547350883484,
+          3.429778067689193,
+          3.3182220637798308,
+          3.309390115737915,
+          3.250910001993179,
+          3.260809934139252,
+          3.281077337265015,
+          3.313171458244324,
+          3.1643087804317473,
+          3.221493864059448,
+          3.1849308907985687,
+          3.2030559539794923,
+          3.2192101776599884,
+          3.2670256316661836,
+          3.2193607449531556,
+          3.1453611850738525
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.052390098571777344,
+        "e_fire_rate": 0.022212908137589693,
+        "i_fire_rate": 0.1707775481045246,
+        "sparsity": 0.9476099014282227,
+        "rel_delta_norm": 2.846643567085266
+      },
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to do things that were previously impossible. Electricity was used to power the telegraph, the telephone, and the light bulb. It also allowed people to do things that were previously impossible. Electricity"
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network based on the current state. The network is then able to predict the next state based on the current state and the next state of the network"
+        }
+      ]
+    },
+    "hybrid_all_to_all_neurons": {
+      "name": "hybrid_all_to_all_neurons",
+      "mode": "hybrid_all_to_all_neurons",
+      "label": "All-to-All (3x)",
+      "trainable_params": 497475,
+      "val_ppl": 13.455861301737206,
+      "test_ppl": 17.16012016842165,
+      "ms_per_seq": 34.38097455073148,
+      "tok_per_sec": 7445.978578130602,
+      "peak_vram_mb": 1536.919921875,
+      "train_time_sec": 47.97950601699995,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          3.486547350883484,
+          3.3792511726680554,
+          3.204319489002228,
+          3.1676456153392794,
+          3.1160683214664457,
+          3.107969868183136,
+          3.1073157727718352,
+          3.143299037218094,
+          2.990297657251358,
+          3.041379326581955,
+          3.00078541636467,
+          3.0198709964752197,
+          3.047963559627533,
+          3.083800721168518,
+          3.0220596849918366,
+          2.947787141799927
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.3004622459411621,
+        "e_fire_rate": 0.24057346737633148,
+        "i_fire_rate": 0.5354105855027834,
+        "sparsity": 0.6995377540588379,
+        "rel_delta_norm": 0.06933111573259036
+      },
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to do things that were previously impossible. Electricity was used to power the telegraph, the telephone, and the light bulb. Electricity also allowed people to do things that were previously impossible. Electricity"
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network.\n\nThe network is trained to predict the next state of the network by using the previous state as a reference. The reference state is"
+        }
+      ]
+    },
+    "hybrid_all_layer_hub": {
+      "name": "hybrid_all_layer_hub",
+      "mode": "hybrid_all_layer_hub",
+      "label": "All-Layer Hub",
+      "trainable_params": 165855,
+      "val_ppl": 15.981768158136024,
+      "test_ppl": 20.5378663611045,
+      "ms_per_seq": 34.820172502077185,
+      "tok_per_sec": 7352.060073359155,
+      "peak_vram_mb": 1531.7294921875,
+      "train_time_sec": 30.95731726603117,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          3.486547350883484,
+          3.4440082562597176,
+          3.3380124807357787,
+          3.317604774236679,
+          3.2504798114299773,
+          3.2431300818920135,
+          3.2495552837848662,
+          3.2730969309806826,
+          3.1259948909282684,
+          3.17948756814003,
+          3.1389515936374663,
+          3.1608775854110718,
+          3.1776553988456726,
+          3.2235662996768952,
+          3.1707209289073943,
+          3.09958558678627
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.10398578643798828,
+        "e_fire_rate": 0.06847725948318839,
+        "i_fire_rate": 0.24328848533332348,
+        "sparsity": 0.8960142135620117,
+        "rel_delta_norm": 0.006315313512459397
+      },
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to do things that were previously impossible. Electricity was used to power the telegraph, the telephone, and the light bulb. It was also used to power the electric light bulb, which was"
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network based on the current state of the network.\n\nThe network is trained to predict the next state of the network by using the current state"
+        }
+      ]
+    }
+  },
+  "sliding_window_8": {
+    "win8_baseline_frozen": {
+      "name": "win8_baseline_frozen",
+      "mode": "baseline_frozen",
+      "label": "Win-8 Frozen",
+      "trainable_params": 0,
+      "val_ppl": 2880.123489276701,
+      "test_ppl": 3604.3202606130917,
+      "ms_per_seq": 34.33959514950402,
+      "tok_per_sec": 7454.951023314481,
+      "peak_vram_mb": 1410.748046875,
+      "train_time_sec": 0.0,
+      "train_curve": {
+        "steps": [],
+        "losses": []
+      },
+      "pulse_stats": null,
+      "samples": []
+    },
+    "win8_control_dense_mlp": {
+      "name": "win8_control_dense_mlp",
+      "mode": "control_dense_mlp",
+      "label": "Win-8 Dense MLP",
+      "trainable_params": 641646,
+      "val_ppl": 62.077242981304124,
+      "test_ppl": 70.00917199385636,
+      "ms_per_seq": 34.56049484957475,
+      "tok_per_sec": 7407.3013454884,
+      "peak_vram_mb": 1553.22607421875,
+      "train_time_sec": 46.89400452299742,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          8.378939628601074,
+          7.1757902973576595,
+          5.636604356765747,
+          5.28514484167099,
+          4.980463492870331,
+          4.827829563617707,
+          4.796045410633087,
+          4.796048414707184,
+          4.560903513431549,
+          4.605236983299255,
+          4.552309203147888,
+          4.522037017345428,
+          4.519622445106506,
+          4.578997039794922,
+          4.496407800912857,
+          4.493342876434326
+        ]
+      },
+      "pulse_stats": null,
+      "samples": []
+    },
+    "win8_hybrid_interleaved_sparse": {
+      "name": "win8_hybrid_interleaved_sparse",
+      "mode": "hybrid_interleaved_sparse",
+      "label": "Win-8 Interleaved",
+      "trainable_params": 497475,
+      "val_ppl": 94.14436746517661,
+      "test_ppl": 108.47341059092668,
+      "ms_per_seq": 36.128196949721314,
+      "tok_per_sec": 7085.8781122199,
+      "peak_vram_mb": 1551.24609375,
+      "train_time_sec": 51.831630897009745,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          8.378939628601074,
+          6.9428747327704174,
+          5.640521764755249,
+          5.474876010417939,
+          5.291138792037964,
+          5.206571173667908,
+          5.196009886264801,
+          5.208955514431,
+          4.980893135070801,
+          5.015494787693024,
+          4.941573452949524,
+          4.914031434059143,
+          4.8932120442390445,
+          4.9618725180625916,
+          4.880334997177124,
+          4.894223833084107
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.8096179962158203,
+        "e_fire_rate": 0.8247906292478243,
+        "i_fire_rate": 0.7500947117805481,
+        "sparsity": 0.1903820037841797,
+        "rel_delta_norm": 0.19524776376783848
+      },
+      "samples": []
+    },
+    "win8_hybrid_all_to_all_neurons": {
+      "name": "win8_hybrid_all_to_all_neurons",
+      "mode": "hybrid_all_to_all_neurons",
+      "label": "Win-8 All-to-All",
+      "trainable_params": 497475,
+      "val_ppl": 105.29843340099892,
+      "test_ppl": 122.64412055809727,
+      "ms_per_seq": 36.03302855044603,
+      "tok_per_sec": 7104.592933164124,
+      "peak_vram_mb": 1551.24609375,
+      "train_time_sec": 50.91867411299609,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          8.378939628601074,
+          6.798307029824508,
+          5.590137493610382,
+          5.483562886714935,
+          5.310737836360931,
+          5.251469004154205,
+          5.242511677742004,
+          5.273815000057221,
+          5.0604331493377686,
+          5.117212855815888,
+          5.042010247707367,
+          5.013812291622162,
+          4.989721894264221,
+          5.05277636051178,
+          4.974247920513153,
+          4.995997953414917
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.8889732360839844,
+        "e_fire_rate": 0.8912842522064844,
+        "i_fire_rate": 0.8799071038762728,
+        "sparsity": 0.11102676391601562,
+        "rel_delta_norm": 0.20435515542825064
+      },
+      "samples": []
+    },
+    "win8_hybrid_parallel_stream": {
+      "name": "win8_hybrid_parallel_stream",
+      "mode": "hybrid_parallel_stream",
+      "label": "Win-8 Parallel",
+      "trainable_params": 331073,
+      "val_ppl": 530.6067739919923,
+      "test_ppl": 583.5234945850215,
+      "ms_per_seq": 34.41674615023658,
+      "tok_per_sec": 7438.239480353674,
+      "peak_vram_mb": 1534.43701171875,
+      "train_time_sec": 30.80249772197567,
+      "train_curve": {
+        "steps": [
+          1,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120,
+          140,
+          160,
+          180,
+          200,
+          220,
+          240,
+          260,
+          280,
+          300
+        ],
+        "losses": [
+          8.378939628601074,
+          7.915109483819259,
+          7.412465667724609,
+          7.347808170318603,
+          7.122221744060516,
+          7.089711236953735,
+          7.045990538597107,
+          7.0827544808387755,
+          6.7762180209159855,
+          6.867937517166138,
+          6.798924255371094,
+          6.792886519432068,
+          6.810271513462067,
+          6.842049443721772,
+          6.7648173570632935,
+          6.745765697956085
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.1878359317779541,
+        "e_fire_rate": 0.17849881760776043,
+        "i_fire_rate": 0.22446618415415287,
+        "sparsity": 0.8121640682220459,
+        "rel_delta_norm": 6.2113577127456665
+      },
+      "samples": []
+    }
+  }
+}

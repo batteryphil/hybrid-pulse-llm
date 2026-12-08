@@ -8,7 +8,11 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from pulse_layers import DenseAdapterControl, NumericalPulseLayer
+from pulse_layers import (
+    DenseAdapterControl,
+    FusedNumericalPulseLayer,
+    NumericalPulseLayer,
+)
 
 
 VALID_MODES = (
@@ -43,6 +47,8 @@ class HybridPulseLLM(nn.Module):
         hook_layers: list[int] | None = None,
         d_hidden_control: int = 185,
         seed: int = 42,
+        use_fused: bool = False,
+        gate_init: float = 0.1,
     ) -> None:
         super().__init__()
         if mode not in VALID_MODES:
@@ -50,6 +56,8 @@ class HybridPulseLLM(nn.Module):
 
         self.base_model = base_model
         self.mode = mode
+        self.use_fused = use_fused
+        self.gate_init = gate_init
         for p in self.base_model.parameters():
             p.requires_grad_(False)
 
@@ -83,6 +91,28 @@ class HybridPulseLLM(nn.Module):
 
         self._build_and_attach(d_hidden_control=d_hidden_control, seed=seed)
 
+    def _make_pulse_layer(
+        self, n_neurons: int, connectivity: str, seed: int
+    ) -> NumericalPulseLayer | FusedNumericalPulseLayer:
+        if self.use_fused:
+            return FusedNumericalPulseLayer(
+                d_model=self.d_model,
+                n_neurons=n_neurons,
+                n_delays=4,
+                connectivity=connectivity,
+                sparsity_p=0.15,
+                gate_init=self.gate_init,
+                seed=seed,
+            )
+        return NumericalPulseLayer(
+            d_model=self.d_model,
+            n_neurons=n_neurons,
+            n_delays=4,
+            connectivity=connectivity,
+            sparsity_p=0.15,
+            seed=seed,
+        )
+
     def _build_and_attach(self, d_hidden_control: int, seed: int) -> None:
         model_core = self.base_model.model
         layers = model_core.layers
@@ -92,7 +122,9 @@ class HybridPulseLLM(nn.Module):
 
         if self.mode == "control_dense_mlp":
             for idx, layer_idx in enumerate(self.hook_layers):
-                ctrl = DenseAdapterControl(self.d_model, d_hidden=d_hidden_control)
+                ctrl = DenseAdapterControl(
+                    self.d_model, d_hidden=d_hidden_control, gate_init=self.gate_init
+                )
                 self.dense_controls.append(ctrl)
                 self._handles.append(
                     layers[layer_idx].register_forward_hook(self._make_dense_hook(idx))
@@ -102,14 +134,7 @@ class HybridPulseLLM(nn.Module):
         if self.mode in ("hybrid_interleaved_sparse", "hybrid_all_to_all_neurons"):
             conn = "sparse" if self.mode == "hybrid_interleaved_sparse" else "all_to_all"
             for idx, layer_idx in enumerate(self.hook_layers):
-                pl = NumericalPulseLayer(
-                    d_model=self.d_model,
-                    n_neurons=128,
-                    n_delays=4,
-                    connectivity=conn,
-                    sparsity_p=0.15,
-                    seed=seed + idx,
-                )
+                pl = self._make_pulse_layer(128, conn, seed + idx)
                 self.pulse_layers.append(pl)
                 self._handles.append(
                     layers[layer_idx].register_forward_hook(self._make_interleaved_hook(idx))
@@ -117,14 +142,7 @@ class HybridPulseLLM(nn.Module):
             return
 
         if self.mode == "hybrid_parallel_stream":
-            pl = NumericalPulseLayer(
-                d_model=self.d_model,
-                n_neurons=256,
-                n_delays=4,
-                connectivity="sparse",
-                sparsity_p=0.15,
-                seed=seed,
-            )
+            pl = self._make_pulse_layer(256, "sparse", seed)
             self.pulse_layers.append(pl)
             self._handles.append(
                 model_core.embed_tokens.register_forward_hook(self._capture_embed_hook)
@@ -135,13 +153,7 @@ class HybridPulseLLM(nn.Module):
             return
 
         if self.mode == "hybrid_all_layer_hub":
-            pl = NumericalPulseLayer(
-                d_model=self.d_model,
-                n_neurons=128,
-                n_delays=4,
-                connectivity="all_to_all",
-                seed=seed,
-            )
+            pl = self._make_pulse_layer(128, "all_to_all", seed)
             self.pulse_layers.append(pl)
             self.layer_mix_logits = nn.Parameter(torch.zeros(self.num_layers))
             for layer_idx in range(self.num_layers):

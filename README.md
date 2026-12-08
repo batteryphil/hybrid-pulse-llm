@@ -21,3 +21,8 @@ Run ROCm GPU benchmark (after releasing local GPU server):
 ```bash
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 HF_HOME=/data/huggingface_cache MPLBACKEND=Agg /home/phil/.gemini/antigravity/scratch/venv/bin/python run_hybrid_experiments.py
 ```
+
+Run Triton-fused GPU benchmarks (Micro-benchmark + Full Attention + Window-8 Local Attention):
+```bash
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 HF_HOME=/data/huggingface_cache MPLBACKEND=Agg /home/phil/.gemini/antigravity/scratch/venv/bin/python run_fused_experiments.py
+```

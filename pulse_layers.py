@@ -231,15 +231,164 @@ class NumericalPulseLayer(nn.Module):
 class DenseAdapterControl(nn.Module):
     """Parameter-matched zero-init residual GELU MLP adapter control."""
 
-    def __init__(self, d_model: int, d_hidden: int = 185) -> None:
+    def __init__(self, d_model: int, d_hidden: int = 185, gate_init: float = 0.1) -> None:
         super().__init__()
         self.norm = nn.RMSNorm(d_model)
         self.fc1 = nn.Linear(d_model, d_hidden, bias=True)
         self.fc2 = nn.Linear(d_hidden, d_model, bias=False)
         nn.init.zeros_(self.fc2.weight)
-        self.gate = nn.Parameter(torch.tensor(0.1))
+        self.gate = nn.Parameter(torch.tensor(float(gate_init)))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         h = F.gelu(self.fc1(self.norm(x.float())))
         delta = self.gate * self.fc2(h)
         return x + delta.to(x.dtype)
+
+
+class FusedNumericalPulseLayer(nn.Module):
+    """Triton-fused causal Numerical-Pulse LIF layer with multi-delays and Dale's law E/I."""
+
+    def __init__(
+        self,
+        d_model: int,
+        n_neurons: int = 128,
+        n_delays: int = 4,
+        excitatory_ratio: float = 0.8,
+        connectivity: str = "sparse",
+        sparsity_p: float = 0.15,
+        inhib_gain: float = 2.0,
+        gate_init: float = 1.0,
+        seed: int = 42,
+        use_triton: bool = True,
+    ) -> None:
+        super().__init__()
+        if connectivity not in ("sparse", "all_to_all"):
+            raise ValueError(f"Unsupported connectivity={connectivity!r}")
+        if n_neurons % 128 != 0:
+            raise ValueError(f"n_neurons must be a multiple of 128, got {n_neurons}")
+        if n_delays != 4:
+            raise ValueError(f"FusedNumericalPulseLayer expects n_delays=4, got {n_delays}")
+
+        self.d_model = d_model
+        self.n_neurons = n_neurons
+        self.group_size = 128
+        self.n_groups = n_neurons // 128
+        self.n_delays = n_delays
+        self.n_exc_per_group = int(round(self.group_size * excitatory_ratio))
+        self.n_inh_per_group = self.group_size - self.n_exc_per_group
+        self.connectivity = connectivity
+        self.sparsity_p = sparsity_p
+        self.inhib_gain = inhib_gain
+        self.use_triton = use_triton
+
+        self.norm = nn.RMSNorm(d_model)
+        self.w_in = nn.Linear(d_model, n_neurons, bias=True)
+        nn.init.constant_(self.w_in.bias, 0.15)
+        self.in_delay_logits = nn.Parameter(torch.zeros(n_neurons, n_delays))
+        self.rec_delay_logits = nn.Parameter(
+            torch.zeros(self.n_groups, 4, self.group_size)
+        )
+
+        init_w = 0.06 if connectivity == "sparse" else 0.012
+        inv_sp = math.log(math.expm1(init_w))
+        self.w_rec_raw = nn.Parameter(
+            torch.full((self.n_groups, self.group_size, self.group_size), inv_sp)
+        )
+
+        mask_groups: list[torch.Tensor] = []
+        for g in range(self.n_groups):
+            if connectivity == "all_to_all":
+                block = torch.ones(self.group_size, self.group_size, dtype=torch.float32)
+            else:
+                gen = torch.Generator().manual_seed(seed + g * 17)
+                block = (
+                    torch.rand(self.group_size, self.group_size, generator=gen) < sparsity_p
+                ).to(torch.float32)
+            block.fill_diagonal_(0.0)
+            mask_groups.append(block)
+        self.register_buffer("rec_mask", torch.stack(mask_groups, dim=0))
+
+        base_signs = torch.ones(self.group_size, dtype=torch.float32)
+        if self.n_inh_per_group > 0:
+            base_signs[self.n_exc_per_group :] = -float(inhib_gain)
+        ei_sign = base_signs.view(1, 1, self.group_size).expand(
+            self.n_groups, 1, self.group_size
+        ).clone()
+        self.register_buffer("ei_sign", ei_sign)
+
+        self.tau_logit = nn.Parameter(
+            torch.full((self.n_groups, self.group_size), math.log(0.85 / 0.15))
+        )
+        self.v_thresh = nn.Parameter(
+            torch.full((self.n_groups, self.group_size), 0.85)
+        )
+
+        self.w_out = nn.Linear(n_neurons, d_model, bias=False)
+        nn.init.zeros_(self.w_out.weight)
+        self.gate = nn.Parameter(torch.tensor(float(gate_init)))
+        self.last_stats: dict[str, float] | None = None
+
+    def effective_rec_weights(self) -> torch.Tensor:
+        """Return (G, 128, 128) Dale's-law E/I signed and topology-masked recurrent weights."""
+        return F.softplus(self.w_rec_raw) * self.rec_mask * self.ei_sign
+
+    def reset_fast_weights(self) -> None:
+        """No-op compatibility hook for HybridPulseLLM."""
+        return None
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        enable_fast_stdp: bool = False,
+        return_stats: bool = False,
+    ) -> torch.Tensor | tuple[torch.Tensor, dict[str, float]]:
+        """Run causal fused Numerical-Pulse LIF dynamics over sequence T."""
+        del enable_fast_stdp
+        from triton_pulse_kernel import fused_pulse_lif
+
+        bsz, seq_len, _ = x.shape
+        x_f = x.float()
+        u = self.w_in(self.norm(x_f))  # (B, T, G*128)
+
+        tap_weights = F.softmax(self.in_delay_logits, dim=-1)
+        u_pad = F.pad(u, (0, 0, self.n_delays - 1, 0))
+        u_mixed = torch.zeros_like(u)
+        for d in range(self.n_delays):
+            start = self.n_delays - 1 - d
+            u_mixed = u_mixed + u_pad[:, start : start + seq_len, :] * tap_weights[:, d]
+
+        u_g = u_mixed.view(bsz, seq_len, self.n_groups, self.group_size)
+        w_rec_eff = self.effective_rec_weights()
+        decay = torch.sigmoid(self.tau_logit)
+        thresh = torch.clamp(self.v_thresh, min=0.25)
+        alpha = F.softmax(self.rec_delay_logits, dim=1)
+
+        p = fused_pulse_lif(
+            u_g, w_rec_eff, decay, thresh, alpha, use_triton=self.use_triton
+        )
+        p_flat = p.reshape(bsz, seq_len, self.n_neurons)
+        delta = self.gate * self.w_out(p_flat)
+        out = x + delta.to(x.dtype)
+
+        if return_stats:
+            active = (p.detach() > 0.0).float()
+            fire_rate = float(active.mean().item())
+            e_rate = float(active[:, :, :, : self.n_exc_per_group].mean().item())
+            i_rate = (
+                float(active[:, :, :, self.n_exc_per_group :].mean().item())
+                if self.n_inh_per_group > 0
+                else 0.0
+            )
+            rel_delta = float((delta.detach().norm() / (x_f.norm() + 1e-8)).item())
+            stats = {
+                "fire_rate": fire_rate,
+                "e_fire_rate": e_rate,
+                "i_fire_rate": i_rate,
+                "sparsity": 1.0 - fire_rate,
+                "rel_delta_norm": rel_delta,
+            }
+            self.last_stats = stats
+            return out, stats
+
+        self.last_stats = None
+        return out
