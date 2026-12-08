@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import torch
+import torch.nn.functional as F
 import triton
 import triton.language as tl
 
@@ -348,18 +349,34 @@ class _StableBipolarAutograd(torch.autograd.Function):
         alpha: torch.Tensor,
         beta_slow: torch.Tensor,
     ) -> torch.Tensor:
-        u_c = u.float().contiguous()
-        w_c = W_rec.float().contiguous()
+        bsz, seq_len, n_groups, n_neurons = u.shape
+        if n_neurons == 128:
+            block_n = 128
+        elif 1 <= n_neurons <= 32:
+            block_n = 32
+        else:
+            raise AssertionError(f"Unsupported n_neurons={n_neurons} for Triton kernel")
+
+        pad_n = block_n - n_neurons
+        if pad_n > 0:
+            u_c = F.pad(u.float(), (0, pad_n)).contiguous()
+            w_c = F.pad(W_rec.float(), (0, pad_n, 0, pad_n)).contiguous()
+            df_c = F.pad(decay_fast.float(), (0, pad_n)).contiguous()
+            ds_c = F.pad(decay_slow.float(), (0, pad_n)).contiguous()
+            th_c = F.pad(thresh.float(), (0, pad_n), value=10.0).contiguous()
+            al_c = F.pad(alpha.float(), (0, pad_n)).contiguous()
+            bs_c = F.pad(beta_slow.float(), (0, pad_n)).contiguous()
+        else:
+            u_c = u.float().contiguous()
+            w_c = W_rec.float().contiguous()
+            df_c = decay_fast.float().contiguous()
+            ds_c = decay_slow.float().contiguous()
+            th_c = thresh.float().contiguous()
+            al_c = alpha.float().contiguous()
+            bs_c = beta_slow.float().contiguous()
+
         w_t_bf16 = w_c.transpose(-1, -2).to(torch.bfloat16).contiguous()
         w_bf16 = w_c.to(torch.bfloat16).contiguous()
-        df_c = decay_fast.float().contiguous()
-        ds_c = decay_slow.float().contiguous()
-        th_c = thresh.float().contiguous()
-        al_c = alpha.float().contiguous()
-        bs_c = beta_slow.float().contiguous()
-
-        bsz, seq_len, n_groups, n_neurons = u_c.shape
-        assert n_neurons == 128
 
         p_out = torch.empty_like(u_c)
         v_pre_out = torch.empty_like(u_c)
@@ -393,10 +410,12 @@ class _StableBipolarAutograd(torch.autograd.Function):
             stride_ag=al_c.stride(0),
             stride_ad=al_c.stride(1),
             BLOCK_B=block_b,
-            BLOCK_N=128,
+            BLOCK_N=block_n,
             num_warps=4,
         )
 
+        ctx.n_neurons = n_neurons
+        ctx.block_n = block_n
         ctx.save_for_backward(
             p_out,
             v_pre_out,
@@ -409,7 +428,7 @@ class _StableBipolarAutograd(torch.autograd.Function):
             al_c,
             bs_c,
         )
-        return p_out
+        return p_out[:, :, :, :n_neurons]
 
     @staticmethod
     def backward(ctx, grad_p: torch.Tensor):
@@ -425,19 +444,26 @@ class _StableBipolarAutograd(torch.autograd.Function):
             al_c,
             bs_c,
         ) = ctx.saved_tensors
-        grad_p_c = grad_p.float().contiguous()
+        n_neurons = ctx.n_neurons
+        block_n = ctx.block_n
+        pad_n = block_n - n_neurons
+        grad_p_c = (
+            F.pad(grad_p.float(), (0, pad_n)).contiguous()
+            if pad_n > 0
+            else grad_p.float().contiguous()
+        )
 
-        bsz, seq_len, n_groups, n_neurons = p_out.shape
+        bsz, seq_len, n_groups, _ = p_out.shape
         block_b = 16
         num_b_blocks = triton.cdiv(bsz, block_b)
         grid = (num_b_blocks, n_groups)
 
         grad_u = torch.empty_like(p_out)
-        partial_gdf = torch.empty((num_b_blocks, n_groups, n_neurons), device=p_out.device, dtype=torch.float32)
+        partial_gdf = torch.empty((num_b_blocks, n_groups, block_n), device=p_out.device, dtype=torch.float32)
         partial_gds = torch.empty_like(partial_gdf)
         partial_gth = torch.empty_like(partial_gdf)
         partial_gbeta = torch.empty_like(partial_gdf)
-        partial_galpha = torch.empty((num_b_blocks, n_groups, 4, n_neurons), device=p_out.device, dtype=torch.float32)
+        partial_galpha = torch.empty((num_b_blocks, n_groups, 4, block_n), device=p_out.device, dtype=torch.float32)
 
         _stable_bipolar_bwd_kernel[grid](
             grad_p_c,
@@ -474,29 +500,29 @@ class _StableBipolarAutograd(torch.autograd.Function):
             stride_pag=partial_galpha.stride(1),
             stride_pad=partial_galpha.stride(2),
             BLOCK_B=block_b,
-            BLOCK_N=128,
+            BLOCK_N=block_n,
             num_warps=4,
         )
 
-        grad_df = partial_gdf.sum(dim=0)
-        grad_ds = partial_gds.sum(dim=0)
-        grad_th = partial_gth.sum(dim=0)
-        grad_beta = partial_gbeta.sum(dim=0)
-        grad_alpha = partial_galpha.sum(dim=0)
+        grad_df = partial_gdf.sum(dim=0)[:, :n_neurons]
+        grad_ds = partial_gds.sum(dim=0)[:, :n_neurons]
+        grad_th = partial_gth.sum(dim=0)[:, :n_neurons]
+        grad_beta = partial_gbeta.sum(dim=0)[:, :n_neurons]
+        grad_alpha = partial_galpha.sum(dim=0)[:, :, :n_neurons]
 
         p_del = torch.zeros_like(p_out)
         for d in range(4):
             lag = d + 1
             if seq_len > lag:
                 p_del[:, lag:, :, :] += p_out[:, : seq_len - lag, :, :] * al_c[:, d].view(
-                    1, 1, n_groups, n_neurons
+                    1, 1, n_groups, block_n
                 )
 
-        grad_u_g = grad_u.permute(2, 3, 0, 1).reshape(n_groups, n_neurons, bsz * seq_len)
-        p_del_g = p_del.permute(2, 0, 1, 3).reshape(n_groups, bsz * seq_len, n_neurons)
-        grad_w_rec = torch.bmm(grad_u_g, p_del_g)
+        grad_u_g = grad_u.permute(2, 3, 0, 1).reshape(n_groups, block_n, bsz * seq_len)
+        p_del_g = p_del.permute(2, 0, 1, 3).reshape(n_groups, bsz * seq_len, block_n)
+        grad_w_rec = torch.bmm(grad_u_g, p_del_g)[:, :n_neurons, :n_neurons]
 
-        return grad_u, grad_w_rec, grad_df, grad_ds, grad_th, grad_alpha, grad_beta
+        return grad_u[:, :, :, :n_neurons], grad_w_rec, grad_df, grad_ds, grad_th, grad_alpha, grad_beta
 
 
 def stable_bipolar_lif(
@@ -510,7 +536,8 @@ def stable_bipolar_lif(
     use_triton: bool = True,
 ) -> torch.Tensor:
     """Run Hard-Reset Bounded Bipolar Two-Timescale LIF via Triton or PyTorch fallback."""
-    if u.is_cuda and use_triton and u.shape[-1] == 128 and alpha.shape[1] == 4:
+    n_neurons = u.shape[-1]
+    if u.is_cuda and use_triton and (n_neurons == 128 or 1 <= n_neurons <= 32) and alpha.shape[1] == 4:
         return _StableBipolarAutograd.apply(
             u, W_rec, decay_fast, decay_slow, thresh, alpha, beta_slow
         )
