@@ -67,7 +67,23 @@ To probe nonlinear attractors, memory retention, E/I balance, and collapse resis
 ![100-Iteration Latent Feedback Dynamics](results_feedback/latent_feedback_dynamics.png)
 ![30x100 Spatiotemporal Pulse Heatmaps](results_feedback/pulse_spatiotemporal_heatmaps.png)
 
-### 5. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
+### 5. Learned 3-Pass Feedback Bridge (`L29 -> Bridge -> L0` Anchored to `x_0`)
+To turn raw feedback into genuine multi-step iterative refinement (`x_in^(k) = x_0 + tanh(g_k) * Bridge(h^(k-1))`), we added a zero-initialized `32`-node Feedback Bridge (`~38K` params) and trained for `400` multi-pass steps (`0.2*L1 + 0.3*L2 + 0.5*L3`) warm-started from our converged 30-layer checkpoints:
+
+| Condition | Params | Pass 1 Macro | Pass 2 Macro | Pass 3 Macro | Pass 4 Extrap | Stateful Pass 3 | WikiPPL (P1→P3→P6) | 100-Loop Eff Rank (`max 24`) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `loop_dense_bridge_536k` | 535,585 | 54.83% | 54.61% | 55.00% | 54.83% | — | `14.55 → 14.54 → 14.55` | 16.57 |
+| **`loop_pulse_bridge_537k`** | 537,243 | 55.11% | 55.11% | **55.39%** | **55.17%** | 54.83% (ARC-C 27.0%) | `15.26 → 15.24 → 15.25` | 16.41 |
+| **`loop_mesh_bridge_539k`** | 539,412 | 54.67% | **55.39%** | 54.61% | 54.67% | **55.28%** (ARC-C 29.0%) | `15.26 → 15.26 → 15.26` | 16.38 |
+
+- **Pulse & Mesh bridges tie a new all-time high (`55.39%`, `+0.39%` over Dense Bridge):** `loop_pulse_bridge_537k` climbed cleanly from Pass 1 (`55.11%`) to Pass 3 (**`55.39%`**, hitting **SciQ `83.0%`** with **47.5% silence**), while `loop_mesh_bridge_539k` jumped **`+0.72%` on Pass 2** (`54.67% → 55.39%`), surging on the hardest reasoning test (**ARC-Challenge `29.7%`**, `+3.4 pts` over Pass 1 `26.3%` and `+6.4 pts` over Looped Dense `23.3%`).
+- **Stateful carry stabilizes the Mesh:** Carrying LIF state across passes kept `loop_mesh_bridge_539k` locked at **`55.28%`** on Pass 3 (`ARC-C 29.0%`) vs. `54.61%` stateless.
+- **100-loop collapse eliminated:** Anchoring `x_0 + tanh(g) * Bridge(h)` kept **Effective SVD Rank at `16.38–16.57`** (vs `1.20–1.38` unbridged) and **clean water-lattice semantics intact** all the way through iteration 100.
+
+![Pass Progression Across Loops](results_looped/looped_pass_progression.png)
+![100-Loop Trained Bridge Stability](results_looped/trained_bridge_100loop_stability.png)
+
+### 6. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
 - Carrying `BipolarPulseLayer` membrane + slow-trace state across 64-token KV-cache resets yielded **`+14.41` PPL** recovery right after chunk boundaries (`67.36` vs. `81.76` when state is wiped) on `stream_bipolar_interleaved_sparse`, while exposing why unbounded soft reset requires hard-reset / bounded `tanh` clamping (implemented in `triton_stable_bipolar_kernel.py`).
 - Across all experiments, **15% sparse E/I wiring** matched or outperformed **100% all-to-all** connectivity.
 
@@ -77,12 +93,13 @@ To probe nonlinear attractors, memory retention, E/I balance, and collapse resis
 
 - `pulse_layers.py`: `NumericalPulseLayer`, `FusedNumericalPulseLayer`, `BipolarPulseLayer`, `StableBipolarPulseLayer`, and `DenseAdapterControl`.
 - `scattered_pulse.py`: `ScatteredPulseNodeGroup` and `ScatteredHybridLLM` for 30-layer randomly scattered dense/pulse nodes and cross-layer delayed E/I meshes (with optional stateful LIF carry & membrane telemetry).
+- `looped_pulse.py`: `DenseFeedbackBridge`, `PulseFeedbackBridge`, and `LoopedHybridLLM` for learned `L29 -> Bridge -> L0` multi-pass feedback anchored to `x_0`.
 - `triton_pulse_kernel.py`: Fused Triton forward/backward kernels for unipolar full-discharge LIF (`122.5×` inf / `74.7×` train speedup).
 - `triton_bipolar_pulse_kernel.py`: Fused Triton forward/backward kernels with carried cross-chunk streaming state (`v`, `m`, `p_hist`).
 - `triton_stable_bipolar_kernel.py`: Explosion-proof hard-reset bounded bipolar two-timescale LIF Triton kernels (including `BLOCK_N=32` small-group support and `stable_bipolar_lif_infer_stateful` runtime-`T` stateful inference).
 - `hybrid_llm.py`: Hook-based `HybridPulseLLM` supporting interleaved (`[7, 15, 23]`), parallel stream (`256n`), all-to-all neurons, all-layer hub (`30 → 1`), and mixed pulse+MLP grafting.
-- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`: Reproducible benchmark & 100-loop dynamical feedback scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
-- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, and Triton vs. PyTorch forward/backward & stateful parity.
+- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`: Reproducible benchmark, 100-loop feedback, and 3-pass learned bridge scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
+- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, and Triton parity.
 
 ---
 
@@ -106,6 +123,9 @@ TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_scattered_be
 
 # Run the 100-iteration closed-loop feedback dynamics suite (caches adapters in ./checkpoints)
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_feedback_experiment.py --iters 100
+
+# Train & evaluate the 3-pass learned Feedback Bridge (reuses ./checkpoints warm-starts)
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_looped_bridge_benchmark.py --steps 400 --train-loops 3
 ```
 
 ## License
