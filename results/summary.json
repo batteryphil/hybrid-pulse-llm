@@ -1,0 +1,380 @@
+{
+  "model_id": "HuggingFaceTB/SmolLM2-135M",
+  "gpu_name": "AMD Radeon RX 9060 XT",
+  "seq_len": 256,
+  "train_steps": 180,
+  "effective_batch_size": 8,
+  "tokens_trained": 368640,
+  "eval_chunks": 64,
+  "conditions": {
+    "baseline_frozen": {
+      "mode": "baseline_frozen",
+      "label": "Frozen Base (SmolLM2-135M)",
+      "total_params": 134515008,
+      "trainable_params": 0,
+      "val_ppl": 23.18053668704665,
+      "test_ppl": 32.13931789820037,
+      "test_ppl_fast_stdp": null,
+      "ms_per_seq": 29.77223049965687,
+      "tok_per_sec": 8598.616754728888,
+      "peak_vram_mb": 1334.623046875,
+      "train_time_sec": 0.0,
+      "train_curve": {
+        "steps": [],
+        "losses": []
+      },
+      "pulse_stats": null,
+      "layer_mix_weights": null,
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to do things that were previously impossible. Electricity was used to power the telegraph, the telephone, and the light bulb.\n\nThe invention of electricity also changed the way people lived."
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network.\n\nThe network is trained to predict the next state of the network by using the timing delays.\n\nThe network is trained to"
+        }
+      ]
+    },
+    "control_dense_mlp": {
+      "mode": "control_dense_mlp",
+      "label": "Dense MLP Control (3x)",
+      "total_params": 135156654,
+      "trainable_params": 641646,
+      "val_ppl": 13.104981162356284,
+      "test_ppl": 16.720743804828025,
+      "test_ppl_fast_stdp": null,
+      "ms_per_seq": 31.435978697845716,
+      "tok_per_sec": 8143.535229508968,
+      "peak_vram_mb": 1538.93994140625,
+      "train_time_sec": 25.841155367030296,
+      "train_curve": {
+        "steps": [
+          1,
+          15,
+          30,
+          45,
+          60,
+          75,
+          90,
+          105,
+          120,
+          135,
+          150,
+          165,
+          180
+        ],
+        "losses": [
+          3.486547350883484,
+          3.542758882045746,
+          3.216568922996521,
+          3.089132070541382,
+          3.133336408933004,
+          3.0154564301172893,
+          3.0363491058349608,
+          3.027330915133158,
+          3.0038870016733807,
+          3.10422416528066,
+          2.9808758815129597,
+          2.908498191833496,
+          2.970348596572876
+        ]
+      },
+      "pulse_stats": null,
+      "layer_mix_weights": null,
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to do things that they had never done before. It also allowed people to travel to places that they had never been before and to see things that they had never seen before . The discovery"
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network based on the current state of the network ."
+        }
+      ]
+    },
+    "hybrid_interleaved_sparse": {
+      "mode": "hybrid_interleaved_sparse",
+      "label": "Interleaved Sparse (3x)",
+      "total_params": 135158403,
+      "trainable_params": 643395,
+      "val_ppl": 17.681520056229143,
+      "test_ppl": 24.052802286453367,
+      "test_ppl_fast_stdp": 24.19183666346183,
+      "ms_per_seq": 265.5495327489916,
+      "tok_per_sec": 964.0386008209691,
+      "peak_vram_mb": 1540.08837890625,
+      "train_time_sec": 275.34309291199315,
+      "train_curve": {
+        "steps": [
+          1,
+          15,
+          30,
+          45,
+          60,
+          75,
+          90,
+          105,
+          120,
+          135,
+          150,
+          165,
+          180
+        ],
+        "losses": [
+          3.486547350883484,
+          3.569405368396214,
+          3.445837314923604,
+          3.375126584370931,
+          3.474081611633301,
+          3.3398359060287475,
+          3.3771302541097006,
+          3.3538354714711507,
+          3.3404480457305907,
+          3.4076338450113934,
+          3.280082035064697,
+          3.235750850041707,
+          3.2846214056015013
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.2804989814758301,
+        "e_fire_rate": 0.3081958247166054,
+        "i_fire_rate": 0.17184213491586542,
+        "sparsity": 0.7195010185241699,
+        "rel_delta_norm": 0.05181373413264131
+      },
+      "layer_mix_weights": null,
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to use electricity to power their homes and businesses. The discovery of electricity also changed the way people lived because it allowed them to use electricity to light their homes and businesses. The discovery of"
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network based on the current state of the network. This is called the 'prediction delay' and is a key feature of the network. The prediction"
+        }
+      ]
+    },
+    "hybrid_parallel_stream": {
+      "mode": "hybrid_parallel_stream",
+      "label": "Parallel Stream (256n)",
+      "total_params": 135074433,
+      "trainable_params": 559425,
+      "val_ppl": 19.299150957533826,
+      "test_ppl": 26.166910925140776,
+      "test_ppl_fast_stdp": 26.9562208395963,
+      "ms_per_seq": 110.98683189775329,
+      "tok_per_sec": 2306.5799394638116,
+      "peak_vram_mb": 1539.17431640625,
+      "train_time_sec": 92.5012600630289,
+      "train_curve": {
+        "steps": [
+          1,
+          15,
+          30,
+          45,
+          60,
+          75,
+          90,
+          105,
+          120,
+          135,
+          150,
+          165,
+          180
+        ],
+        "losses": [
+          3.486547350883484,
+          3.5397559234074185,
+          3.417856780687968,
+          3.3768542289733885,
+          3.492625904083252,
+          3.373368573188782,
+          3.4206525961558025,
+          3.4129727522532147,
+          3.41391708056132,
+          3.4806258281071982,
+          3.347202698389689,
+          3.3144057671229046,
+          3.358604423205058
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.2556602954864502,
+        "e_fire_rate": 0.27187678639481705,
+        "i_fire_rate": 0.19047636144301472,
+        "sparsity": 0.7443397045135498,
+        "rel_delta_norm": 2.0671883821487427
+      },
+      "layer_mix_weights": null,
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to control their environment and make their own decisions about how to live. Electricity was also used to power the telegraph and the telephone and to power the first radio and television systems."
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network based on the previous state. The delay is a measure of the time it takes for the network to learn to predict the next state. The"
+        }
+      ]
+    },
+    "hybrid_all_to_all_neurons": {
+      "mode": "hybrid_all_to_all_neurons",
+      "label": "All-to-All Neurons (3x)",
+      "total_params": 135158403,
+      "trainable_params": 643395,
+      "val_ppl": 17.780704737896425,
+      "test_ppl": 24.2218888828833,
+      "test_ppl_fast_stdp": 24.364667019041637,
+      "ms_per_seq": 265.9838360006688,
+      "tok_per_sec": 962.4645010359061,
+      "peak_vram_mb": 1540.08837890625,
+      "train_time_sec": 276.1754103389685,
+      "train_curve": {
+        "steps": [
+          1,
+          15,
+          30,
+          45,
+          60,
+          75,
+          90,
+          105,
+          120,
+          135,
+          150,
+          165,
+          180
+        ],
+        "losses": [
+          3.486547350883484,
+          3.5677230954170227,
+          3.443108574549357,
+          3.369693334897359,
+          3.466036335627238,
+          3.337228266398112,
+          3.3763405481974282,
+          3.3563817103703815,
+          3.3458518584569297,
+          3.416489068667094,
+          3.2870508829752603,
+          3.2423020442326864,
+          3.2913093090057375
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.29889488220214844,
+        "e_fire_rate": 0.3230128070108252,
+        "i_fire_rate": 0.20427840795272437,
+        "sparsity": 0.7011051177978516,
+        "rel_delta_norm": 0.054138080430372305
+      },
+      "layer_mix_weights": null,
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to use electricity to power their homes and businesses. The discovery of electricity also allowed people to use electricity to power their homes and businesses because it allowed people to use electricity to power their homes"
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network. The network is then able to learn to predict the next state of the network by learning the timing of the next state of the network."
+        }
+      ]
+    },
+    "hybrid_all_layer_hub": {
+      "mode": "hybrid_all_layer_hub",
+      "label": "All-Layer Hub (30->1)",
+      "total_params": 134729503,
+      "trainable_params": 214495,
+      "val_ppl": 19.942849511986253,
+      "test_ppl": 27.131042477424344,
+      "test_ppl_fast_stdp": 28.627051189572278,
+      "ms_per_seq": 112.05054945021402,
+      "tok_per_sec": 2284.683129677514,
+      "peak_vram_mb": 1532.78564453125,
+      "train_time_sec": 96.27571360702859,
+      "train_curve": {
+        "steps": [
+          1,
+          15,
+          30,
+          45,
+          60,
+          75,
+          90,
+          105,
+          120,
+          135,
+          150,
+          165,
+          180
+        ],
+        "losses": [
+          3.486547350883484,
+          3.5600707871573314,
+          3.4312685251235964,
+          3.3922648668289184,
+          3.519669183095296,
+          3.4054314533869428,
+          3.4545005480448405,
+          3.442336161931356,
+          3.44303929011027,
+          3.5105176051457723,
+          3.381690820058187,
+          3.3516430536905926,
+          3.3928461631139117
+        ]
+      },
+      "pulse_stats": {
+        "fire_rate": 0.2915215492248535,
+        "e_fire_rate": 0.3228915345435049,
+        "i_fire_rate": 0.1684546837439904,
+        "sparsity": 0.7084784507751465,
+        "rel_delta_norm": 0.004437063878867775
+      },
+      "layer_mix_weights": [
+        0.03459729254245758,
+        0.03339552879333496,
+        0.033095769584178925,
+        0.03283371776342392,
+        0.03298211097717285,
+        0.03289629518985748,
+        0.03278640657663345,
+        0.032763171941041946,
+        0.03167719766497612,
+        0.03207617625594139,
+        0.03288935497403145,
+        0.03408927470445633,
+        0.033984895795583725,
+        0.03394313529133797,
+        0.03525703027844429,
+        0.03282797336578369,
+        0.03300775960087776,
+        0.03453545644879341,
+        0.03291298821568489,
+        0.0334177240729332,
+        0.037541959434747696,
+        0.03545323759317398,
+        0.03295474126935005,
+        0.03202182054519653,
+        0.03248417004942894,
+        0.03258296474814415,
+        0.03294377774000168,
+        0.031483884900808334,
+        0.03252794221043587,
+        0.03403623402118683
+      ],
+      "samples": [
+        {
+          "prompt": "The discovery of electricity changed modern society because",
+          "completion": "it allowed people to do things that were previously impossible. Electricity was used to power the telegraph, the telephone, and the light bulb. Electricity also allowed people to do things that were previously impossible. Electricity"
+        },
+        {
+          "prompt": "In a small neural network, timing delays allow",
+          "completion": "the network to learn to predict the next state of the network. The network is then able to predict the next state of the network by using the previous state of the network.\n\nIn the case"
+        }
+      ]
+    }
+  }
+}
