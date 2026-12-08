@@ -31,3 +31,8 @@ Run Bipolar Soft-Reset + Cross-Chunk Streaming GPU benchmarks:
 ```bash
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 HF_HOME=/data/huggingface_cache MPLBACKEND=Agg /home/phil/.gemini/antigravity/scratch/venv/bin/python run_streaming_bipolar_experiments.py
 ```
+
+Run 1,200-step Converged Intelligence Benchmark (SciQ, ARC-E/C, OpenBookQA, PIQA, LAMBADA):
+```bash
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 HF_HOME=/data/huggingface_cache MPLBACKEND=Agg /home/phil/.gemini/antigravity/scratch/venv/bin/python run_smartness_benchmark.py
+```

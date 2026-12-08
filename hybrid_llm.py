@@ -13,6 +13,7 @@ from pulse_layers import (
     DenseAdapterControl,
     FusedNumericalPulseLayer,
     NumericalPulseLayer,
+    StableBipolarPulseLayer,
 )
 
 
@@ -23,6 +24,7 @@ VALID_MODES = (
     "hybrid_parallel_stream",
     "hybrid_all_to_all_neurons",
     "hybrid_all_layer_hub",
+    "mixed_mlp_and_pulse",
 )
 
 
@@ -61,7 +63,7 @@ class HybridPulseLLM(nn.Module):
         self.mode = mode
         if pulse_variant is None:
             pulse_variant = "fused" if use_fused else "v1"
-        if pulse_variant not in ("v1", "fused", "bipolar"):
+        if pulse_variant not in ("v1", "fused", "bipolar", "stable_bipolar"):
             raise ValueError(f"Unknown pulse_variant={pulse_variant!r}")
         self.pulse_variant = pulse_variant
         self.use_fused = pulse_variant != "v1"
@@ -102,7 +104,17 @@ class HybridPulseLLM(nn.Module):
 
     def _make_pulse_layer(
         self, n_neurons: int, connectivity: str, seed: int
-    ) -> NumericalPulseLayer | FusedNumericalPulseLayer | BipolarPulseLayer:
+    ) -> NumericalPulseLayer | FusedNumericalPulseLayer | BipolarPulseLayer | StableBipolarPulseLayer:
+        if self.pulse_variant == "stable_bipolar":
+            return StableBipolarPulseLayer(
+                d_model=self.d_model,
+                n_neurons=n_neurons,
+                n_delays=4,
+                connectivity=connectivity,
+                sparsity_p=0.15,
+                gate_init=self.gate_init,
+                seed=seed,
+            )
         if self.pulse_variant == "bipolar":
             return BipolarPulseLayer(
                 d_model=self.d_model,
@@ -158,6 +170,26 @@ class HybridPulseLLM(nn.Module):
                 self._handles.append(
                     layers[layer_idx].register_forward_hook(self._make_interleaved_hook(idx))
                 )
+            return
+
+        if self.mode == "mixed_mlp_and_pulse":
+            # Stable sparse pulse at layers [0] and [2], Dense GELU MLP at middle layer [1]
+            pl0 = self._make_pulse_layer(128, "sparse", seed)
+            ctrl = DenseAdapterControl(
+                self.d_model, d_hidden=d_hidden_control, gate_init=self.gate_init
+            )
+            pl1 = self._make_pulse_layer(128, "sparse", seed + 2)
+            self.pulse_layers.extend([pl0, pl1])
+            self.dense_controls.append(ctrl)
+            self._handles.append(
+                layers[self.hook_layers[0]].register_forward_hook(self._make_interleaved_hook(0))
+            )
+            self._handles.append(
+                layers[self.hook_layers[1]].register_forward_hook(self._make_dense_hook(0))
+            )
+            self._handles.append(
+                layers[self.hook_layers[2]].register_forward_hook(self._make_interleaved_hook(1))
+            )
             return
 
         if self.mode == "hybrid_parallel_stream":
