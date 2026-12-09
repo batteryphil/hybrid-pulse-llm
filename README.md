@@ -16,6 +16,7 @@ Instead of binary `0/1` spikes, each firing neuron emits a **continuous graded n
 | **Reasoning `v2 Mesh` (`§10`)** | Contrastive + CoT (`544K`) | **`57.39%`** *(st)* / `57.50%` *(b16)* | `31.3%` | `15.50` | Fast P1/P4 (`3,865 / 2,475 tok/s`) |
 | **Reasoning `Refine LoRA + Mesh` (`§10`)** | Pass-2/3 LoRA + Contrastive + CoT (`1.85M`) | **`57.39%`** *(st)* / **`57.61%`** *(b16 P3)* | **`33.7%`** *(b16 **`34.3%`**)* | `14.88` *(P2–6)* | **`+4.7%` P1→P2 jump**, `net +14` flips, OOD retained |
 | **30L All-to-All Connectome (`§11`)** | `300` nodes, `89,700` E/I synapses (`460K`, no LoRA) | **`58.22%`** *(Pass 1)* | **`36.0%`** *(Pass 1)* | `16.10` *(P1)* / `13.34` *(val)* | **New overall single-pass record**, emergent `L10` boundary |
+| **Combined Connectome + LoRA (`§12`)** | Locked-P1 30L Connectome + `L11–18` Pass-2/3 LoRA (`1.35M`) | **`59.61%`** *(P2)* / **`59.72%`** *(1.13×)* | **`36.3%`** *(P3)* / **`37.7%`** *(1.05×)* | `16.10 / 16.24` | **New all-time record (`+9.72%` over base)**; top-down pulses causally **positive** (`+0.33%` Macro, `+1.0%` ARC-C) |
 
 ---
 
@@ -192,7 +193,23 @@ To see what happens when **every biological LIF pulse node across all 30 transfo
 ![Connectome Activity Rasters and Layer Synchrony](results_connectome/connectome_rasters_and_synchrony.png)
 ![Connectome 100-Pass Global Dynamics](results_connectome/connectome_100loop_dynamics.png)
 
-### 12. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
+### 12. Combined 30L All-to-All Connectome + `L11–L18` Pass-Gated Refinement LoRA (Scale-to-1.5B Gate)
+To test whether our two best discoveries reinforce each other before scaling to `1.5B`, we warm-started `ConnectomeMidLoopLoRALLM` from the converged 30L All-to-All Connectome (`connectome_all2all_bidir.pt`), added `1.30M` Pass-2/3 Refinement LoRA (`lora_active_from_pass=2` inside `L11–L18`, `21.1%` looped weight fraction, `<= 1/3` guardrail) plus a `PulseFeedbackBridge` (`core_td_gates` init `0.0`), and trained for `800` leak-free Contrastive + `GSM8K` CoT steps under two regimes: **Locked-P1** (freeze the 30L connectome so Pass 1 stays untouched) vs. **Co-Adapt** (jointly train both the 30L connectome and LoRA):
+
+| Condition (`L11–18` `21.1%` Looped) | Trainable Params (`LoRA`) | Val P3 | Macro (`P1 / P2 / P3 / P4`) | Stateful P3 | Adaptive Early-Exit (`P1→P2`) | `ARC-C` (`P1..P4`) | `OBQA` (`P1 / P2 / P3`) | Core-TD Lesion (`P2 / P3`) | Unseen OOD (`BoolQ / Wino`) | WikiPPL (`P1 / P3 / P6`) | Tok/s (`P1 / P2 / P3`) |
+|---|---:|---:|---|---:|---|---|---|---:|---|---:|---:|
+| **`combined_locked_p1`** (Frozen 30L Connectome) | `1,345,253` (`1,302,528`) | `54.67%` | `58.22% /` **`59.61%`** `/ 59.50 / 59.22%` | **`59.56%`** | **`59.72%`** `@1.13×` (`ARC-C 37.3%`), `ARC-C` **`37.7%`** `@1.05×` | `36.0 / 35.7 /` **`36.3`** `/ 36.0%` | `47.3 /` **`50.3`** `/ 49.7%` *(st `50.7%`)* | `59.28%` (`delta=+0.33%`, `ARC-C -1.0%`) / `59.33%` (`+0.17%`, `-0.3%`) | `57.0→56.7%` / `54.0→52.7%` | `16.10 / 16.24 / 16.25` | `3,956 / 2,752 / 2,115` |
+| **`combined_coadapt`** (Joint 30L Connectome + LoRA) | `1,805,617` (`1,302,528`) | **`56.00%`** | **`58.33%`** `/ 58.44 / 58.67 / 58.78%` | `58.83%` | `59.00%` `@1.09×` (`ARC-C 36.3%`) | `34.7 / 34.7 / 34.7 / 35.0%` *(st `35.3%`)* | `47.7 / 49.0 / 49.7%` | `58.44%` / `58.67%` (`ARC-C -0.4%`) | **`57.3→59.0%`** *(P4)* / `52.7%` *(st `53.3%`)* | `16.09 / 16.20 / 16.20` | `3,974 / 2,722 / 2,105` |
+
+- **Two-stage `combined_locked_p1` wins cleanly (`59.61%` Pass 2, `59.72%` Adaptive Pareto, `+9.72%` over frozen 135M base):** Locking Pass-1's 30L All-to-All Connectome (`58.22%`) and training `1.35M` Pass-2/3 Refinement LoRA on top beats both the standalone Connectome (`58.22%`) and standalone Refinement LoRA (`57.61%`), raising **OpenBookQA** from `47.3% → 50.3%` (`50.7%` stateful, **`+16/-5` net `+11` flips**), **ARC-Challenge** to **`36.3%`** (`+17/-10` net `+7` flips in flip probe; **`37.7%` under `1.05×` entropy routing**), **ARC-Easy** (`67.3% → 70.3%`), **PIQA** (`67.7% → 69.3%`), and **LAMBADA** (`47.7% → 51.0%`), all at `43.0%` pulse sparsity and `100`-loop fixed-point stability (`cos100 = 0.99999`, `delta = 0.00043`).
+- **Top-down biological pulses became causally positive for the first time:** Whereas uniform top-down broadcast in standalone `§11` hurt Pass 2 (`57.44% → 57.83%` when lesioned), adding learned `PulseFeedbackBridge` gating (`core_td_gates_tanh = [0.0121, 0.0062]` on `locked_p1`, `[0.0222, 0.0176]` on `coadapt`) flips the causal lesion sign: cutting `eval_disable_core_td` drops `combined_locked_p1` Pass 2 from **`59.61% → 59.28%`** (`-0.33%` Macro, **`-1.0%` `ARC-C`**) and Pass 3 from **`59.50% → 59.33%`**.
+- **Complementary trade-off & Scale-to-`1.5B` GO verdict:** `combined_coadapt` generalizes even better strictly OOD (**`BoolQ 57.3% → 59.0%`**, `Winogrande` stateful `52.7% → 53.3%`, monotonic `58.33% → 58.78%` Macro, `56.00%` val), while `combined_locked_p1` dominates held-out reasoning peaks (`59.72%` / `37.7%` `ARC-C`). Together they pass our **Scale-to-`1.5B` gate** cleanly via the two-stage recipe (Stage 1: train global all-to-all biological connectome on base model; Stage 2: freeze Pass 1 and train `L11–L18` Pass-2/3 Refinement LoRA).
+
+![Combined Core Accuracy and Pareto](results_combined/combined_accuracy_and_pareto.png)
+![Combined OOD Generalization and Self-Correction Flips](results_combined/combined_ood_and_flips.png)
+![Combined Convergence, WikiPPL and 100-Loop Stability](results_combined/combined_convergence_ppl_and_100loop.png)
+
+### 13. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
 - Carrying `BipolarPulseLayer` membrane + slow-trace state across 64-token KV-cache resets yielded **`+14.41` PPL** recovery right after chunk boundaries (`67.36` vs. `81.76` when state is wiped) on `stream_bipolar_interleaved_sparse`, while exposing why unbounded soft reset requires hard-reset / bounded `tanh` clamping (implemented in `triton_stable_bipolar_kernel.py`).
 - Across all experiments, **15% sparse E/I wiring** matched or outperformed **100% all-to-all** connectivity.
 
@@ -207,12 +224,13 @@ To see what happens when **every biological LIF pulse node across all 30 transfo
 - `lora_middle_loop.py`: `LoRALinear` (merge/unmerge + `enabled` pass-gating), `FrozenScatteredBase`, and `LoRAMiddleLoopWrapper` (`lora_active_from_pass`) for shared or Pass-2/3 Refinement LoRA middle-core looping.
 - `reasoning_loop_trainer.py`: Leak-free HF `train`/`val`/OOD (`BoolQ`, `Winogrande`) loaders, differentiable multi-pass contrastive MC + stop-gradient self-correction loss, masked `GSM8K` CoT SFT loss, and flip telemetry.
 - `global_connectome_pulse.py`: `GlobalConnectomePulseLLM` linking all biological pulse nodes across all 30 layers (`N × N` bottom-up, lateral, and top-down E/I synapses with 4-tap delays, causal top-down lesion, wiring diagnostics, and 100-pass rasters/synchrony).
+- `connectome_refine_lora.py`: `ConnectomeMidLoopLoRALLM` combining the 30L bidirectional biological connectome with `L11–L18` (`<= 1/3` depth) Pass-Gated Refinement LoRA (`lora_active_from_pass=2`), `PulseFeedbackBridge` top-down gates, and `eval_disable_core_td` lesioning.
 - `triton_pulse_kernel.py`: Fused Triton forward/backward kernels for unipolar full-discharge LIF (`122.5×` inf / `74.7×` train speedup).
 - `triton_bipolar_pulse_kernel.py`: Fused Triton forward/backward kernels with carried cross-chunk streaming state (`v`, `m`, `p_hist`).
 - `triton_stable_bipolar_kernel.py`: Explosion-proof hard-reset bounded bipolar two-timescale LIF Triton kernels (including `BLOCK_N=32` small-group support and `stable_bipolar_lif_infer_stateful` runtime-`T` stateful inference).
 - `hybrid_llm.py`: Hook-based `HybridPulseLLM` supporting interleaved (`[7, 15, 23]`), parallel stream (`256n`), all-to-all neurons, all-layer hub (`30 → 1`), and mixed pulse+MLP grafting.
-- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`, `run_reasoning_loop_benchmark.py`, `run_global_connectome_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
-- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, 30L global connectome + top-down lesion, and Triton parity.
+- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`, `run_reasoning_loop_benchmark.py`, `run_global_connectome_benchmark.py`, `run_combined_connectome_lora_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
+- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, 30L global connectome + top-down lesion, combined connectome + Pass-2/3 LoRA (`test_connectome_refine_lora.py`), and Triton parity.
 
 ---
 
@@ -257,6 +275,9 @@ TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_reasoning_lo
 
 # Train & evaluate 30-layer all-to-all vs 15%-sparse bidirectional connectome + top-down lesion test
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_global_connectome_benchmark.py --ckpt-dir ./checkpoints --out-dir results_connectome
+
+# Train & evaluate Combined 30L All-to-All Connectome + L11..18 Pass-2/3 Refinement LoRA
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_combined_connectome_lora_benchmark.py --ckpt-dir ./checkpoints --out-dir results_combined --steps 800 --train-loops 3
 ```
 
 ## License
