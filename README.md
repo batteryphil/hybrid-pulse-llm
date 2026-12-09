@@ -15,6 +15,7 @@ Instead of binary `0/1` spikes, each firing neuron emits a **continuous graded n
 | Pass-2/3 Refine LoRA (`§9`) | `lora_active_from_pass=2` (`1.85M`) | `55.56%` | `28.3%` | **`14.25`** *(Dense)* | Lowest WikiPPL, `53×` rewrite delta (`Mesh`) |
 | **Reasoning `v2 Mesh` (`§10`)** | Contrastive + CoT (`544K`) | **`57.39%`** *(st)* / `57.50%` *(b16)* | `31.3%` | `15.50` | Fast P1/P4 (`3,865 / 2,475 tok/s`) |
 | **Reasoning `Refine LoRA + Mesh` (`§10`)** | Pass-2/3 LoRA + Contrastive + CoT (`1.85M`) | **`57.39%`** *(st)* / **`57.61%`** *(b16 P3)* | **`33.7%`** *(b16 **`34.3%`**)* | `14.88` *(P2–6)* | **`+4.7%` P1→P2 jump**, `net +14` flips, OOD retained |
+| **30L All-to-All Connectome (`§11`)** | `300` nodes, `89,700` E/I synapses (`460K`, no LoRA) | **`58.22%`** *(Pass 1)* | **`36.0%`** *(Pass 1)* | `16.10` *(P1)* / `13.34` *(val)* | **New overall single-pass record**, emergent `L10` boundary |
 
 ---
 
@@ -174,7 +175,24 @@ To test whether training directly on **multi-pass reasoning self-correction** un
 ![OOD Generalization and Self-Correction Flips](results_reasoning_loop/reasoning_ood_and_flips.png)
 ![Reasoning Validation, WikiPPL and 100-Loop Dynamics](results_reasoning_loop/reasoning_val_ppl_and_100loop.png)
 
-### 11. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
+### 11. All-to-All 30-Layer Bidirectional Biological Connectome (`300` Nodes, `89,700` Synapses vs. `15%` Sparse)
+To see what happens when **every biological LIF pulse node across all 30 transformer layers talks to every other node** (bottom-up `src < dst`, lateral `src == dst`, and top-down `src > dst` across global 30-layer passes under 80/20 Dale's Law and causal 4-tap axonal delays), we trained `connectome_all2all_bidir` (`89,700` active edges) vs. `connectome_sparse15_bidir` (`13,318` edges) at an identical `460,364`-parameter budget (`600` Stage-1 general steps + `500` Stage-2 reasoning steps, zero LoRA):
+
+| Condition (`300` Nodes, `460K` Params) | Active Synapses | Stage-1 Val PPL (`P1→P2`) | Macro (`P1 / P2 / P3 / P4`) | Stateful P3 | Top-Down Lesion (`P2 / P3`) | `ARC-C` (`P1 / P2..P4`) | `OBQA` P1 | Unseen OOD (`BoolQ / Wino`) | WikiPPL (`P1 / P3 / P6`) | Tok/s (`P1 / P2 / P3`) |
+|---|---:|---:|---|---:|---|---:|---:|---|---:|---:|
+| **`connectome_all2all_bidir`** (`100%`) | `89,700` | `13.38 → 13.34` | **`58.22%`** `/ 57.44 / 57.11 / 57.00%` | **57.39%** | `57.83% / 57.00%` | **`36.0%`** `/ 34.3%` | **`47.3%`** | `57.0→57.7%` / `54.0%` | `16.10 / 16.32 / 16.31` | `3,933 / 1,850 / 1,209` |
+| `connectome_sparse15_bidir` (`15%`) | `13,318` | `13.42 → 13.38` | `57.67% / 57.06 / 56.61 / 56.72%` | 56.89% | `57.11% / 57.00%` | `33.3% / 31.7%` | 45.7% | **`60.0→61.3%`** *(st)* / `54.7%` | `16.09 / 16.30 / 16.30` | `3,829 / 1,815 / 1,186` |
+
+- **New all-time overall record at `1.00×` Pass 1 (`58.22%` Macro Avg, `36.0%` `ARC-Challenge`, `47.3%` `OpenBookQA`, `SciQ 83.3%`, ONLY `460K` params, zero LoRA):** Giving every layer `L1..L29` full all-to-all bottom-up access to every earlier layer's pulse stream beat **15%-sparse** cleanly (`58.22%` vs `57.67%`, `+2.7%` on `ARC-Challenge`), outperformed every LoRA and v2 model on single-pass accuracy at `3,933 tok/s`, and maintained **42.6%–47.5%** biological silence across 100 global loops (`Effective Rank ~16.87` vs `~2.2` in middle-core loops).
+- **Emergent `L10` neuro-anatomical boundary:** With uniform initialization across all `30` layers, both connectomes spontaneously self-organized **Layer 10 (`L10`)** into a sharp inhibitory/anti-correlated bottleneck (`r ≈ -0.5` to `-0.7` against upper associative layers `L12–L28`), separating early sensory processing (`L0–L9`) from synchronized deep associative firing (`L11–L29`) peaking at `L27–L29`.
+- **Causal Top-Down Lesion Proof — raw unfiltered top-down chatter still blurs Pass 2/3 without LoRA gating:** While `connectome_all2all_bidir` used bottom-up/lateral/top-down almost evenly (`48.5% / 3.0% / 48.5%`, low `Gini = 0.047`) and improved Stage-1 prose PPL on Pass 2 (`13.38 → 13.34`), cutting top-down fibers (`disable_top_down=True`) actually **raised** Pass-2 Macro Avg (`57.44% → 57.83%` All-to-All) and Pass-3 Sparse-15% (`56.61% → 57.00%`). Direct `L_high → L_low` global feedback remained bounded to 100 loops (`cos100 = 0.9976`), but needs Pass-Gated LoRA (Section 10) or selective gating rather than diffuse uniform top-down broadcast to avoid softening crisp Pass-1 reasoning.
+
+![Learned 30x30 Connectome Wiring Map](results_connectome/connectome_30x30_wiring_map.png)
+![Connectome Accuracy and Causal Top-Down Lesion](results_connectome/connectome_accuracy_and_lesion.png)
+![Connectome Activity Rasters and Layer Synchrony](results_connectome/connectome_rasters_and_synchrony.png)
+![Connectome 100-Pass Global Dynamics](results_connectome/connectome_100loop_dynamics.png)
+
+### 12. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
 - Carrying `BipolarPulseLayer` membrane + slow-trace state across 64-token KV-cache resets yielded **`+14.41` PPL** recovery right after chunk boundaries (`67.36` vs. `81.76` when state is wiped) on `stream_bipolar_interleaved_sparse`, while exposing why unbounded soft reset requires hard-reset / bounded `tanh` clamping (implemented in `triton_stable_bipolar_kernel.py`).
 - Across all experiments, **15% sparse E/I wiring** matched or outperformed **100% all-to-all** connectivity.
 
@@ -188,12 +206,13 @@ To test whether training directly on **multi-pass reasoning self-correction** un
 - `middle_loop_pulse.py`: `MiddleLoopHybridLLM` for Inkling-style Prelude → Looped Middle Core (`<= 1/3` weights/layers) → Coda with v2 RMS-matched CoreBridge, pass embeddings, and cross-pass pulse fibers.
 - `lora_middle_loop.py`: `LoRALinear` (merge/unmerge + `enabled` pass-gating), `FrozenScatteredBase`, and `LoRAMiddleLoopWrapper` (`lora_active_from_pass`) for shared or Pass-2/3 Refinement LoRA middle-core looping.
 - `reasoning_loop_trainer.py`: Leak-free HF `train`/`val`/OOD (`BoolQ`, `Winogrande`) loaders, differentiable multi-pass contrastive MC + stop-gradient self-correction loss, masked `GSM8K` CoT SFT loss, and flip telemetry.
+- `global_connectome_pulse.py`: `GlobalConnectomePulseLLM` linking all biological pulse nodes across all 30 layers (`N × N` bottom-up, lateral, and top-down E/I synapses with 4-tap delays, causal top-down lesion, wiring diagnostics, and 100-pass rasters/synchrony).
 - `triton_pulse_kernel.py`: Fused Triton forward/backward kernels for unipolar full-discharge LIF (`122.5×` inf / `74.7×` train speedup).
 - `triton_bipolar_pulse_kernel.py`: Fused Triton forward/backward kernels with carried cross-chunk streaming state (`v`, `m`, `p_hist`).
 - `triton_stable_bipolar_kernel.py`: Explosion-proof hard-reset bounded bipolar two-timescale LIF Triton kernels (including `BLOCK_N=32` small-group support and `stable_bipolar_lif_infer_stateful` runtime-`T` stateful inference).
 - `hybrid_llm.py`: Hook-based `HybridPulseLLM` supporting interleaved (`[7, 15, 23]`), parallel stream (`256n`), all-to-all neurons, all-layer hub (`30 → 1`), and mixed pulse+MLP grafting.
-- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`, `run_reasoning_loop_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
-- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, and Triton parity.
+- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`, `run_reasoning_loop_benchmark.py`, `run_global_connectome_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
+- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, 30L global connectome + top-down lesion, and Triton parity.
 
 ---
 
@@ -235,6 +254,9 @@ TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_converged_re
 
 # Train & evaluate Contrastive + CoT Reasoning-Loop models (zero test leakage, OOD BoolQ/Winogrande)
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_reasoning_loop_benchmark.py --ckpt-dir ./checkpoints --out-dir results_reasoning_loop --steps 800 --train-loops 3
+
+# Train & evaluate 30-layer all-to-all vs 15%-sparse bidirectional connectome + top-down lesion test
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_global_connectome_benchmark.py --ckpt-dir ./checkpoints --out-dir results_connectome
 ```
 
 ## License
