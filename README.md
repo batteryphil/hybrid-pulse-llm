@@ -209,7 +209,24 @@ To test whether our two best discoveries reinforce each other before scaling to 
 ![Combined OOD Generalization and Self-Correction Flips](results_combined/combined_ood_and_flips.png)
 ![Combined Convergence, WikiPPL and 100-Loop Stability](results_combined/combined_convergence_ppl_and_100loop.png)
 
-### 13. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
+### 13. From-Scratch 100% Pure Biological Numerical-Pulse LM (Zero Attention, Zero MLPs) vs. Iso-Param Tiny Transformer
+To test whether our graded numerical-pulse LIF neuron (`StableBipolarPulseLayer` + 4-tap causal delays + 80/20 Dale's Law E/I balance + cross-layer biological connectome) is a viable **standalone language modeling primitive** without *any* self-attention, softmax, KV cache, or standard SwiGLU MLPs, we trained three iso-body-parameter `8`-layer `d=256` LMs (`~5.86M–6.02M` non-embedding body params, `49,152` vocab) from scratch for `2,000` steps (`8.19M` tokens, `80%` `TinyStories` + `20%` `WikiText-2`):
+
+| Condition (`8` Layers, `d=256`, From Scratch) | Body / Total Params | TinyStories Val PPL | WikiText-2 Test PPL | Mean Silence (`E / I Fire`) | Train Time / Peak VRAM | Prefill Tok/s (`@256` / `@1024`) | KV Cache |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **`pure_pulse_connectome_lm`** (`0` Attention, Cross-Layer Connectome) | **`5,858,576`** / `18,441,488` | **`18.55`** (`50,246 → 18.55`) | **`213.71`** | **`69.0%`** (`31.3% / 29.7%`) | `515.3s` / `2,582 MB` | `48,431` / `57,480` (`O(T)`) | **None (`0 B`)** |
+| **`pure_pulse_isolated_lm`** (`0` Attention, No Cross-Layer) | `6,022,416` / `18,605,328` | `19.79` (`51,662 → 19.79`) | `219.49` | `67.5%` (`32.8% / 31.2%`) | `499.6s` / `2,674 MB` | `54,800` / `57,181` (`O(T)`) | **None (`0 B`)** |
+| **`tiny_transformer_gpt`** (RoPE Flash SDPA + SwiGLU) | `5,902,592` / `18,485,504` | **`9.14`** (`50,974 → 9.14`) | **`126.75`** | `0.0%` *(dense)* | `205.6s` / `2,413 MB` | `99,361` / `337,329` | `O(T)` per seq |
+
+- **Viable standalone language modeling with `0` attention and `69.0%` silent neurons:** `pure_pulse_connectome_lm` converges smoothly from `50,246 → 18.55` `TinyStories` PPL in `8.19M` tokens and generates grammatical short stories (full completions in [`results_pure_pulse/samples.md`](results_pure_pulse/samples.md)) while keeping **`69.0%` of biological neurons silent** on average (`L0` sensory `54.2%` silent → `L1–L2` sparse bottleneck `76.4% / 75.6%` silent → `L3–L7` associative integration rising `73.0% → 63.8%` silent).
+- **Cross-layer Connectome beats Isolated Stack with `164K` fewer body parameters:** Linking every biological layer `L_src → L_dst` improves both `TinyStories` (`18.55` vs `19.79`) and `WikiText-2` (`213.71` vs `219.49`) perplexity despite `163,840` fewer body params (`5.86M` vs `6.02M`), while boosting mean silence (`69.0%` vs `67.5%`).
+- **Why Hybrid (`§12`) beats Pure-Either:** With exact `O(T²)` associative lookup via FlashAttention, `tiny_transformer_gpt` achieves ~`2×` lower `TinyStories` PPL (`9.14` vs `18.55`) and `126.75` vs `213.71` `WikiText-2` PPL with faster short-context prefill (`337k` vs `57.5k tok/s`). Pure Biological Pulse validates our LIF + delayed E/I primitive independently (`18.55` PPL, `0` KV cache, `69%` biological sparsity) and explains why grafting it into attention backbones (**Hybrid Connectome + Pass-Gated Refinement LoRA**) combines exact lookup with sparse biological state and cross-layer routing.
+
+![Pure Pulse vs Transformer Perplexity](results_pure_pulse/pure_pulse_vs_transformer_ppl.png)
+![Pure Pulse Brain Anatomy](results_pure_pulse/pure_pulse_brain_anatomy.png)
+![Pure Pulse Throughput and Iso-Param Verification](results_pure_pulse/pure_pulse_summary_bars.png)
+
+### 14. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
 - Carrying `BipolarPulseLayer` membrane + slow-trace state across 64-token KV-cache resets yielded **`+14.41` PPL** recovery right after chunk boundaries (`67.36` vs. `81.76` when state is wiped) on `stream_bipolar_interleaved_sparse`, while exposing why unbounded soft reset requires hard-reset / bounded `tanh` clamping (implemented in `triton_stable_bipolar_kernel.py`).
 - Across all experiments, **15% sparse E/I wiring** matched or outperformed **100% all-to-all** connectivity.
 
@@ -225,12 +242,13 @@ To test whether our two best discoveries reinforce each other before scaling to 
 - `reasoning_loop_trainer.py`: Leak-free HF `train`/`val`/OOD (`BoolQ`, `Winogrande`) loaders, differentiable multi-pass contrastive MC + stop-gradient self-correction loss, masked `GSM8K` CoT SFT loss, and flip telemetry.
 - `global_connectome_pulse.py`: `GlobalConnectomePulseLLM` linking all biological pulse nodes across all 30 layers (`N × N` bottom-up, lateral, and top-down E/I synapses with 4-tap delays, causal top-down lesion, wiring diagnostics, and 100-pass rasters/synchrony).
 - `connectome_refine_lora.py`: `ConnectomeMidLoopLoRALLM` combining the 30L bidirectional biological connectome with `L11–L18` (`<= 1/3` depth) Pass-Gated Refinement LoRA (`lora_active_from_pass=2`), `PulseFeedbackBridge` top-down gates, and `eval_disable_core_td` lesioning.
+- `pure_pulse_lm.py`: `PurePulseLM` (100% biological graded LIF + 4-tap causal delays + 80/20 E/I Dale's Law + cross-layer connectome, zero self-attention and zero standard MLPs) and `build_iso_tiny_transformer` iso-body-parameter RoPE + SwiGLU baseline (`results_pure_pulse/samples.md` stores full story generations).
 - `triton_pulse_kernel.py`: Fused Triton forward/backward kernels for unipolar full-discharge LIF (`122.5×` inf / `74.7×` train speedup).
 - `triton_bipolar_pulse_kernel.py`: Fused Triton forward/backward kernels with carried cross-chunk streaming state (`v`, `m`, `p_hist`).
 - `triton_stable_bipolar_kernel.py`: Explosion-proof hard-reset bounded bipolar two-timescale LIF Triton kernels (including `BLOCK_N=32` small-group support and `stable_bipolar_lif_infer_stateful` runtime-`T` stateful inference).
 - `hybrid_llm.py`: Hook-based `HybridPulseLLM` supporting interleaved (`[7, 15, 23]`), parallel stream (`256n`), all-to-all neurons, all-layer hub (`30 → 1`), and mixed pulse+MLP grafting.
-- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`, `run_reasoning_loop_benchmark.py`, `run_global_connectome_benchmark.py`, `run_combined_connectome_lora_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
-- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, 30L global connectome + top-down lesion, combined connectome + Pass-2/3 LoRA (`test_connectome_refine_lora.py`), and Triton parity.
+- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`, `run_reasoning_loop_benchmark.py`, `run_global_connectome_benchmark.py`, `run_combined_connectome_lora_benchmark.py`, `run_pure_pulse_lm_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
+- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, 30L global connectome + top-down lesion, combined connectome + Pass-2/3 LoRA (`test_connectome_refine_lora.py`), 100% pure biological pulse LM parity (`test_pure_pulse_lm.py`), and Triton parity.
 
 ---
 
@@ -278,6 +296,9 @@ TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_global_conne
 
 # Train & evaluate Combined 30L All-to-All Connectome + L11..18 Pass-2/3 Refinement LoRA
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_combined_connectome_lora_benchmark.py --ckpt-dir ./checkpoints --out-dir results_combined --steps 800 --train-loops 3
+
+# Train & compare 100% Pure Biological Pulse LM (0 Attention) vs Iso-Param Tiny Transformer
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_pure_pulse_lm_benchmark.py --ckpt-dir ./checkpoints --out-dir results_pure_pulse --steps 2000 --batch-size 8 --grad-accum 2 --seq-len 256
 ```
 
 ## License
