@@ -17,6 +17,7 @@ from typing import Any
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 from transformers.masking_utils import create_causal_mask
 
 from run_feedback_experiment import compute_effective_rank
@@ -205,6 +206,7 @@ class GlobalConnectomePulseLLM(nn.Module):
         seed: int = 42,
         gate_init: float = 1.0,
         use_triton: bool = True,
+        gradient_checkpointing: bool = False,
     ) -> None:
         super().__init__()
         self.base_model = base_model
@@ -223,6 +225,7 @@ class GlobalConnectomePulseLLM(nn.Module):
         self.max_train_passes = max(2, int(max_train_passes))
         self.seed = int(seed)
         self.use_triton = bool(use_triton)
+        self.gradient_checkpointing = bool(gradient_checkpointing)
 
         self.loop_start = 0
         self.loop_end = self.num_layers
@@ -316,6 +319,28 @@ class GlobalConnectomePulseLLM(nn.Module):
     def trainable_parameter_count(self) -> int:
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
+    def _run_tf_layer(
+        self,
+        layer: nn.Module,
+        h: torch.Tensor,
+        causal_mask: torch.Tensor,
+        position_embeddings: tuple[torch.Tensor, torch.Tensor],
+        position_ids: torch.Tensor,
+    ) -> torch.Tensor:
+        def _fn(x: torch.Tensor) -> torch.Tensor:
+            return layer(
+                x,
+                attention_mask=causal_mask,
+                position_embeddings=position_embeddings,
+                position_ids=position_ids,
+                cache=None,
+                use_cache=False,
+            )
+
+        if self.gradient_checkpointing and self.training and torch.is_grad_enabled() and h.requires_grad:
+            return checkpoint(_fn, h, use_reentrant=False)  # type: ignore[return-value]
+        return _fn(h)
+
     def active_synapse_count(self) -> int:
         return int((self.connectome_mask > 0).sum().item())
 
@@ -381,13 +406,12 @@ class GlobalConnectomePulseLLM(nn.Module):
             collect_this = self._collect_stats and (p_num == req_passes[-1])
 
             for layer_idx in range(self.num_layers):
-                h_tf = layers[layer_idx](
+                h_tf = self._run_tf_layer(
+                    layers[layer_idx],
                     h,
-                    attention_mask=causal_mask,
+                    causal_mask=causal_mask,
                     position_embeddings=position_embeddings,
                     position_ids=position_ids,
-                    cache=None,
-                    use_cache=False,
                 )
 
                 s_l = layer_idx * k
@@ -614,13 +638,12 @@ class GlobalConnectomePulseLLM(nn.Module):
 
             cur_pulses: list[torch.Tensor] = []
             for layer_idx in range(self.num_layers):
-                h_tf = layers[layer_idx](
+                h_tf = self._run_tf_layer(
+                    layers[layer_idx],
                     h,
-                    attention_mask=causal_mask,
+                    causal_mask=causal_mask,
                     position_embeddings=position_embeddings,
                     position_ids=position_ids,
-                    cache=None,
-                    use_cache=False,
                 )
                 s_l = layer_idx * k
                 e_l = s_l + k

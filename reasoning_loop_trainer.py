@@ -288,18 +288,27 @@ def score_mc_choices_from_logits(
     input_ids: torch.Tensor,
     prompt_len: int,
     choice_lens: list[int],
+    choice_byte_lens: list[int] | None = None,
 ) -> torch.Tensor:
-    """Differentiable length-normalized conditional log-prob for each choice `[C]`."""
-    log_probs = F.log_softmax(logits.float(), dim=-1)
+    """Differentiable length- or byte-normalized conditional log-prob for each choice `[C]`.
+
+    Slices each choice window directly before casting to fp32 (avoiding full `[C, T, V]`
+    fp32 log_softmax allocations that OOM on large-vocab models such as Qwen2.5 `V=151936`).
+    When `choice_byte_lens` is provided, computes exact EleutherAI `acc_norm` scoring
+    (`sum(log_p) / byte_len`); otherwise computes token-mean log-prob.
+    """
     scores: list[torch.Tensor] = []
     for c_idx, cl in enumerate(choice_lens):
         if cl <= 0 or prompt_len <= 0:
             scores.append(logits.new_tensor(-1e9, dtype=torch.float32))
             continue
         target_ids = input_ids[c_idx, prompt_len : prompt_len + cl]
-        pred_lp = log_probs[c_idx, prompt_len - 1 : prompt_len + cl - 1, :]
-        token_lp = pred_lp.gather(dim=-1, index=target_ids.unsqueeze(-1)).squeeze(-1)
-        scores.append(token_lp.mean())
+        choice_logits = logits[c_idx, prompt_len - 1 : prompt_len + cl - 1, :].float()
+        if choice_byte_lens is None:
+            scores.append(-F.cross_entropy(choice_logits, target_ids, reduction="mean"))
+        else:
+            b_len = float(max(1, int(choice_byte_lens[c_idx])))
+            scores.append(-F.cross_entropy(choice_logits, target_ids, reduction="sum") / b_len)
     return torch.stack(scores)
 
 
@@ -311,6 +320,7 @@ def compute_reasoning_mc_loss(
     gold: int,
     train_loops: int = 3,
     tau: float = 2.0,
+    choice_byte_lens: list[int] | None = None,
 ) -> tuple[torch.Tensor, dict[str, float]]:
     """Multi-pass contrastive MC cross-entropy + stop-gradient self-correction margin loss."""
     attn = build_mc_attention_mask(input_ids, prompt_len, choice_lens)
@@ -333,7 +343,13 @@ def compute_reasoning_mc_loss(
     other_mask[int(gold)] = False
 
     for p_num in readout:
-        sc = score_mc_choices_from_logits(logits_map[p_num], input_ids, prompt_len, choice_lens)
+        sc = score_mc_choices_from_logits(
+            logits_map[p_num],
+            input_ids,
+            prompt_len,
+            choice_lens,
+            choice_byte_lens=choice_byte_lens,
+        )
         scores_by_p[p_num] = sc
         max_other = sc[other_mask].max() if other_mask.any() else sc.new_tensor(0.0)
         margins_by_p[p_num] = sc[int(gold)] - max_other
@@ -419,17 +435,14 @@ def compute_cot_sft_loss(
         readout_passes=readout,
     )
     shift_targets = batch_ids[:, 1:].contiguous()
-    shift_mask = loss_mask[:, 1:].contiguous().float()
-    denom = shift_mask.sum().clamp_min(1.0)
+    shift_mask = loss_mask[:, 1:].contiguous() > 0.5
 
     def _masked_ce(logits: torch.Tensor) -> torch.Tensor:
-        shift_logits = logits[:, :-1, :].contiguous().float()
-        per_tok = F.cross_entropy(
-            shift_logits.view(-1, shift_logits.shape[-1]),
-            shift_targets.view(-1),
-            reduction="none",
-        ).view_as(shift_targets)
-        return (per_tok * shift_mask).sum() / denom
+        if not shift_mask.any():
+            return (logits[:, :1, :1].float() * 0.0).sum()
+        active_logits = logits[:, :-1, :][shift_mask].float()
+        active_targets = shift_targets[shift_mask]
+        return F.cross_entropy(active_logits, active_targets, reduction="mean")
 
     l1 = _masked_ce(logits_map[1])
     l2 = _masked_ce(logits_map[2]) if 2 in logits_map else _masked_ce(logits_map[int(train_loops)])

@@ -15,6 +15,7 @@ from typing import Any
 
 import torch
 import torch.nn as nn
+from torch.utils.checkpoint import checkpoint
 from transformers.masking_utils import create_causal_mask
 
 from global_connectome_pulse import ConnectomeLayerNodes, GlobalConnectomePulseLLM
@@ -37,6 +38,7 @@ class ConnectomeMidLoopLoRALLM(nn.Module):
         loop_end: int | None = None,
         freeze_connectome: bool = True,
         seed: int = 777,
+        gradient_checkpointing: bool = False,
     ) -> None:
         super().__init__()
         if max_train_loops < 2:
@@ -49,6 +51,7 @@ class ConnectomeMidLoopLoRALLM(nn.Module):
         self.lora_alpha = float(lora_alpha)
         self.lora_active_from_pass = int(lora_active_from_pass)
         self.freeze_connectome = bool(freeze_connectome)
+        self.gradient_checkpointing = bool(gradient_checkpointing)
 
         num_layers = connectome.num_layers
         if loop_start is None and loop_end is None:
@@ -134,6 +137,36 @@ class ConnectomeMidLoopLoRALLM(nn.Module):
         active = pass_num >= self.lora_active_from_pass
         for _, mod in self.lora_modules:
             mod.enabled = active
+
+    def _run_tf_layer(
+        self,
+        layer: nn.Module,
+        h: torch.Tensor,
+        causal_mask: torch.Tensor,
+        position_embeddings: tuple[torch.Tensor, torch.Tensor],
+        position_ids: torch.Tensor,
+        pass_num: int = 1,
+        allow_checkpoint: bool = True,
+    ) -> torch.Tensor:
+        def _fn(x: torch.Tensor) -> torch.Tensor:
+            prev = [m.enabled for _, m in self.lora_modules]
+            self._set_lora_enabled(pass_num=pass_num)
+            try:
+                return layer(
+                    x,
+                    attention_mask=causal_mask,
+                    position_embeddings=position_embeddings,
+                    position_ids=position_ids,
+                    cache=None,
+                    use_cache=False,
+                )
+            finally:
+                for (_, m), en in zip(self.lora_modules, prev):
+                    m.enabled = en
+
+        if allow_checkpoint and self.gradient_checkpointing and self.training and torch.is_grad_enabled():
+            return checkpoint(_fn, h, use_reentrant=False)  # type: ignore[return-value]
+        return _fn(h)
 
     def lora_parameter_count(self) -> int:
         return sum(mod.lora_A.numel() + mod.lora_B.numel() for _, mod in self.lora_modules)
@@ -241,25 +274,27 @@ class ConnectomeMidLoopLoRALLM(nn.Module):
         last_bridge_stats: dict[str, float] | None = None
 
         td_off = bool(disable_core_top_down or self.eval_disable_core_td)
+        locked_p1_no_grad = bool(self.freeze_connectome and self.lora_active_from_pass >= 2)
 
-        try:
-            # 1. Prelude (0 .. loop_start - 1): run ONCE (no LoRA)
-            self._set_lora_enabled(pass_num=1)
-            h = inputs_embeds
+        def _run_prelude() -> tuple[torch.Tensor, list[torch.Tensor], list[dict[str, float]]]:
+            h_cur = inputs_embeds
+            p_list: list[torch.Tensor] = []
+            st_list: list[dict[str, float]] = []
             for layer_idx in range(0, self.loop_start):
-                h_tf = layers[layer_idx](
-                    h,
-                    attention_mask=causal_mask,
+                h_tf = self._run_tf_layer(
+                    layers[layer_idx],
+                    h_cur,
+                    causal_mask=causal_mask,
                     position_embeddings=position_embeddings,
                     position_ids=position_ids,
-                    cache=None,
-                    use_cache=False,
+                    pass_num=1,
+                    allow_checkpoint=not locked_p1_no_grad,
                 )
                 s_l, e_l = layer_idx * k_per, (layer_idx + 1) * k_per
-                bu_in = torch.cat(prelude_pulses, dim=-1) if layer_idx > 0 else None
+                bu_in = torch.cat(p_list, dim=-1) if layer_idx > 0 else None
                 w_bu = w_eff[s_l:e_l, :s_l] if layer_idx > 0 else None
                 node_mod: ConnectomeLayerNodes = self.connectome.layer_nodes[layer_idx]  # type: ignore[assignment]
-                h, p_l, st = node_mod.forward_node(
+                h_cur, p_l, st = node_mod.forward_node(
                     h_tf,
                     w_rec_eff=w_eff[s_l:e_l, s_l:e_l],
                     ei_sign_local=self.connectome.ei_sign[s_l:e_l],
@@ -271,11 +306,123 @@ class ConnectomeMidLoopLoRALLM(nn.Module):
                     use_triton=use_triton,
                     return_stats=self._collect_stats,
                 )
-                prelude_pulses.append(p_l)
+                p_list.append(p_l)
                 if st is not None:
-                    prelude_stats.append(st)
+                    st_list.append(st)
+            return h_cur, p_list, st_list
 
-            h_pre = h
+        def _run_core_pass(
+            p_idx: int,
+            h_in_pass: torch.Tensor,
+            td_sc: torch.Tensor | None,
+            prev_cp: list[torch.Tensor] | None,
+        ) -> tuple[torch.Tensor, list[torch.Tensor], list[dict[str, float]]]:
+            cur_cp: list[torch.Tensor] = []
+            c_stats: list[dict[str, float]] = []
+            h_cur = h_in_pass
+            allow_ckpt = not (p_idx == 0 and locked_p1_no_grad)
+
+            for layer_idx in range(self.loop_start, self.loop_end):
+                h_tf = self._run_tf_layer(
+                    layers[layer_idx],
+                    h_cur,
+                    causal_mask=causal_mask,
+                    position_embeddings=position_embeddings,
+                    position_ids=position_ids,
+                    pass_num=p_idx + 1,
+                    allow_checkpoint=allow_ckpt,
+                )
+                s_l, e_l = layer_idx * k_per, (layer_idx + 1) * k_per
+                bu_in = torch.cat(prelude_pulses + cur_cp, dim=-1)
+                w_bu = w_eff[s_l:e_l, :s_l]
+
+                use_core_td = (
+                    (not td_off)
+                    and (prev_cp is not None)
+                    and (layer_idx < self.loop_end - 1)
+                )
+                if use_core_td:
+                    rel_end = (layer_idx + 1) - self.loop_start
+                    td_in = torch.cat(prev_cp[rel_end:], dim=-1)  # type: ignore[index]
+                    e_core = self.loop_end * k_per
+                    w_td = w_eff[s_l:e_l, e_l:e_core]
+                else:
+                    td_in = None
+                    w_td = None
+
+                node_mod = self.connectome.layer_nodes[layer_idx]  # type: ignore[assignment]
+                h_cur, p_l, st = node_mod.forward_node(
+                    h_tf,
+                    w_rec_eff=w_eff[s_l:e_l, s_l:e_l],
+                    ei_sign_local=self.connectome.ei_sign[s_l:e_l],
+                    n_exc=self.connectome.n_exc_per_layer,
+                    n_inh=self.connectome.n_inh_per_layer,
+                    bu_pulses=bu_in,
+                    w_bu_eff=w_bu,
+                    td_pulses=td_in,
+                    w_td_eff=w_td,
+                    td_scale=td_sc,
+                    carry_state=bool(carry_pulse_state),
+                    use_triton=use_triton,
+                    return_stats=self._collect_stats,
+                )
+                cur_cp.append(p_l)
+                if st is not None:
+                    c_stats.append(st)
+            return h_cur, cur_cp, c_stats
+
+        def _run_coda_pass(
+            p_num_coda: int,
+            h_coda_in: torch.Tensor,
+            core_p_in: list[torch.Tensor],
+        ) -> tuple[torch.Tensor, list[dict[str, float]]]:
+            h_coda_cur = h_coda_in
+            coda_pulses: list[torch.Tensor] = []
+            coda_stats_cur: list[dict[str, float]] = []
+            allow_ckpt = not (p_num_coda == 1 and locked_p1_no_grad)
+
+            for layer_idx in range(self.loop_end, self.connectome.num_layers):
+                h_tf = self._run_tf_layer(
+                    layers[layer_idx],
+                    h_coda_cur,
+                    causal_mask=causal_mask,
+                    position_embeddings=position_embeddings,
+                    position_ids=position_ids,
+                    pass_num=1,
+                    allow_checkpoint=allow_ckpt,
+                )
+                s_l, e_l = layer_idx * k_per, (layer_idx + 1) * k_per
+                bu_in = torch.cat(prelude_pulses + core_p_in + coda_pulses, dim=-1)
+                w_bu = w_eff[s_l:e_l, :s_l]
+                node_mod = self.connectome.layer_nodes[layer_idx]  # type: ignore[assignment]
+                h_coda_cur, p_l, st = node_mod.forward_node(
+                    h_tf,
+                    w_rec_eff=w_eff[s_l:e_l, s_l:e_l],
+                    ei_sign_local=self.connectome.ei_sign[s_l:e_l],
+                    n_exc=self.connectome.n_exc_per_layer,
+                    n_inh=self.connectome.n_inh_per_layer,
+                    bu_pulses=bu_in,
+                    w_bu_eff=w_bu,
+                    carry_state=bool(carry_pulse_state),
+                    use_triton=use_triton,
+                    return_stats=self._collect_stats,
+                )
+                coda_pulses.append(p_l)
+                if st is not None:
+                    coda_stats_cur.append(st)
+
+            h_norm = llama_model.norm(h_coda_cur)
+            return lm_head(h_norm), coda_stats_cur
+
+        try:
+            # 1. Prelude (0 .. loop_start - 1): run ONCE (no LoRA)
+            self._set_lora_enabled(pass_num=1)
+            if locked_p1_no_grad:
+                with torch.no_grad():
+                    h_pre, prelude_pulses, prelude_stats = _run_prelude()
+            else:
+                h_pre, prelude_pulses, prelude_stats = _run_prelude()
+
             h_pre_rms = h_pre.detach().float().pow(2).mean(dim=-1, keepdim=True).sqrt().clamp(min=1e-4)
 
             # 2. Looped Middle Core (loop_start .. loop_end - 1)
@@ -308,58 +455,16 @@ class ConnectomeMidLoopLoRALLM(nn.Module):
                     scale = (0.25 * gate).to(h_pre.dtype) * h_pre_rms.to(h_pre.dtype)
                     h_in = h_pre + scale * delta_core.to(h_pre.dtype)
 
-                cur_core_pulses: list[torch.Tensor] = []
-                core_stats: list[dict[str, float]] = []
-                h_cur = h_in
-
-                for layer_idx in range(self.loop_start, self.loop_end):
-                    h_tf = layers[layer_idx](
-                        h_cur,
-                        attention_mask=causal_mask,
-                        position_embeddings=position_embeddings,
-                        position_ids=position_ids,
-                        cache=None,
-                        use_cache=False,
+                if pass_idx == 0 and locked_p1_no_grad:
+                    with torch.no_grad():
+                        h_core, cur_core_pulses, core_stats = _run_core_pass(
+                            pass_idx, h_in, td_scale, prev_core_pulses
+                        )
+                else:
+                    h_core, cur_core_pulses, core_stats = _run_core_pass(
+                        pass_idx, h_in, td_scale, prev_core_pulses
                     )
-                    s_l, e_l = layer_idx * k_per, (layer_idx + 1) * k_per
-                    bu_in = torch.cat(prelude_pulses + cur_core_pulses, dim=-1)
-                    w_bu = w_eff[s_l:e_l, :s_l]
 
-                    use_core_td = (
-                        (not td_off)
-                        and (prev_core_pulses is not None)
-                        and (layer_idx < self.loop_end - 1)
-                    )
-                    if use_core_td:
-                        rel_end = (layer_idx + 1) - self.loop_start
-                        td_in = torch.cat(prev_core_pulses[rel_end:], dim=-1)  # type: ignore[index]
-                        e_core = self.loop_end * k_per
-                        w_td = w_eff[s_l:e_l, e_l:e_core]
-                    else:
-                        td_in = None
-                        w_td = None
-
-                    node_mod = self.connectome.layer_nodes[layer_idx]  # type: ignore[assignment]
-                    h_cur, p_l, st = node_mod.forward_node(
-                        h_tf,
-                        w_rec_eff=w_eff[s_l:e_l, s_l:e_l],
-                        ei_sign_local=self.connectome.ei_sign[s_l:e_l],
-                        n_exc=self.connectome.n_exc_per_layer,
-                        n_inh=self.connectome.n_inh_per_layer,
-                        bu_pulses=bu_in,
-                        w_bu_eff=w_bu,
-                        td_pulses=td_in,
-                        w_td_eff=w_td,
-                        td_scale=td_scale,
-                        carry_state=bool(carry_pulse_state),
-                        use_triton=use_triton,
-                        return_stats=self._collect_stats,
-                    )
-                    cur_core_pulses.append(p_l)
-                    if st is not None:
-                        core_stats.append(st)
-
-                h_core = h_cur
                 if return_core_hiddens:
                     core_hiddens.append(h_core.detach())
                 prev_core_pulses = cur_core_pulses
@@ -374,40 +479,13 @@ class ConnectomeMidLoopLoRALLM(nn.Module):
                     for c_idx in range(self.loop_end, self.connectome.num_layers):
                         self.connectome.layer_nodes[c_idx].reset_state()  # type: ignore[operator]
                 h_coda, core_p, core_st = saved_cores[p_num]
-                coda_pulses: list[torch.Tensor] = []
-                coda_stats: list[dict[str, float]] = []
+                if p_num == 1 and locked_p1_no_grad:
+                    with torch.no_grad():
+                        logits_out, coda_stats = _run_coda_pass(p_num, h_coda, core_p)
+                else:
+                    logits_out, coda_stats = _run_coda_pass(p_num, h_coda, core_p)
 
-                for layer_idx in range(self.loop_end, self.connectome.num_layers):
-                    h_tf = layers[layer_idx](
-                        h_coda,
-                        attention_mask=causal_mask,
-                        position_embeddings=position_embeddings,
-                        position_ids=position_ids,
-                        cache=None,
-                        use_cache=False,
-                    )
-                    s_l, e_l = layer_idx * k_per, (layer_idx + 1) * k_per
-                    bu_in = torch.cat(prelude_pulses + core_p + coda_pulses, dim=-1)
-                    w_bu = w_eff[s_l:e_l, :s_l]
-                    node_mod = self.connectome.layer_nodes[layer_idx]  # type: ignore[assignment]
-                    h_coda, p_l, st = node_mod.forward_node(
-                        h_tf,
-                        w_rec_eff=w_eff[s_l:e_l, s_l:e_l],
-                        ei_sign_local=self.connectome.ei_sign[s_l:e_l],
-                        n_exc=self.connectome.n_exc_per_layer,
-                        n_inh=self.connectome.n_inh_per_layer,
-                        bu_pulses=bu_in,
-                        w_bu_eff=w_bu,
-                        carry_state=bool(carry_pulse_state),
-                        use_triton=use_triton,
-                        return_stats=self._collect_stats,
-                    )
-                    coda_pulses.append(p_l)
-                    if st is not None:
-                        coda_stats.append(st)
-
-                h_norm = llama_model.norm(h_coda)
-                logits_by_pass[p_num] = lm_head(h_norm)
+                logits_by_pass[p_num] = logits_out
                 if p_num == req_passes[-1]:
                     combined = list(prelude_stats) + list(core_st) + list(coda_stats)
                     if last_bridge_stats is not None:
