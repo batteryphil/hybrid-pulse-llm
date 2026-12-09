@@ -37,6 +37,7 @@ from qwen15b_eval_harness import (
     eval_wiki_ppl_qwen,
     load_full_qwen15b_suite,
     make_qwen15b_plots,
+    make_qwen15b_stage1_scaling_plots,
     probe_100loop_qwen,
 )
 from reasoning_loop_trainer import (
@@ -176,7 +177,10 @@ def _train_or_load_stage1(
     args: argparse.Namespace,
     device: torch.device,
 ) -> dict[str, Any]:
-    ckpt_path = ckpt_dir / "qwen15b_connectome_all2all.pt"
+    npl = int(getattr(args, "nodes_per_layer", 16))
+    s1_lr = float(getattr(args, "s1_lr", 3.5e-4))
+    ckpt_name = "qwen15b_connectome_all2all.pt" if npl == 16 else f"qwen15b_connectome_{npl}n.pt"
+    ckpt_path = ckpt_dir / ckpt_name
     if ckpt_path.exists() and not args.force_retrain and not args.smoke_test:
         print(f"Loading cached Stage-1 checkpoint {ckpt_path}...", flush=True)
         return torch.load(ckpt_path, map_location="cpu", weights_only=True)
@@ -186,7 +190,7 @@ def _train_or_load_stage1(
     base = _load_base_15b(device)
     conn = GlobalConnectomePulseLLM(
         base,
-        nodes_per_layer=16,
+        nodes_per_layer=npl,
         sparsity_p=1.0,
         gate_init=0.20,
         use_triton=True,
@@ -202,7 +206,7 @@ def _train_or_load_stage1(
     warmup = min(40, max(1, total_steps // 10))
     optimizer = torch.optim.AdamW(
         [p for p in conn.parameters() if p.requires_grad],
-        lr=3.5e-4,
+        lr=s1_lr,
         weight_decay=0.01,
     )
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, _cosine_warmup(total_steps, warmup))
@@ -213,7 +217,7 @@ def _train_or_load_stage1(
     best_step = 0
     best_adapter = conn.adapter_state_dict()
     print(
-        f"\n=== Stage 1: Qwen2.5-1.5B Global Connectome (448 nodes, {active_synapses:,} synapses, "
+        f"\n=== Stage 1: Qwen2.5-1.5B Global Connectome ({conn.total_nodes} nodes, {active_synapses:,} synapses, "
         f"trainable={trainable_params:,}) | init Val P1={best_val*100:.2f}% ===",
         flush=True,
     )
@@ -556,10 +560,14 @@ def main() -> None:
     parser.add_argument("--out-dir", type=str, default="results_qwen15b")
     parser.add_argument("--s1-nll-steps", type=int, default=40)
     parser.add_argument("--s1-reason-steps", type=int, default=460)
+    parser.add_argument("--s1-lr", type=float, default=3.5e-4)
+    parser.add_argument("--nodes-per-layer", type=int, default=16)
     parser.add_argument("--s2-steps", type=int, default=600)
     parser.add_argument("--eval-every", type=int, default=100)
     parser.add_argument("--grad-accum", type=int, default=2)
     parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--stage1-only", action="store_true")
+    parser.add_argument("--compare-json", type=str, default="")
     parser.add_argument("--force-retrain", action="store_true")
     parser.add_argument("--smoke-test", action="store_true")
     args = parser.parse_args()
@@ -638,31 +646,107 @@ def main() -> None:
     s1_payload = _train_or_load_stage1(ckpt_dir, tokenizer, pools, wiki_chunks, val_items, args, device)
     base1 = _load_base_15b(device)
     conn1 = GlobalConnectomePulseLLM(
-        base1, nodes_per_layer=16, sparsity_p=1.0, gate_init=0.20, use_triton=True, gradient_checkpointing=False, seed=args.seed
+        base1,
+        nodes_per_layer=args.nodes_per_layer,
+        sparsity_p=1.0,
+        gate_init=0.20,
+        use_triton=True,
+        gradient_checkpointing=False,
+        seed=args.seed,
     ).to(device)
     conn1.load_adapter_state_dict(s1_payload["adapter_state"], device=device)
     s1_eval = eval_suite_qwen(
         conn1, tokenizer, suite, device, pass_nums=(1, 2), batch_seqs=8, collect_stats=True, max_seq_len=320, compute_mult_step=1.0
     )
-    s1_wiki = {f"pass_{p}": eval_wiki_ppl_qwen(conn1, wiki_chunks["test"], device, n_loops=p) for p in (1, 2)}
+    wiki_passes = (1, 2, 3, 6) if args.stage1_only else (1, 2)
+    s1_wiki = {f"pass_{p}": eval_wiki_ppl_qwen(conn1, wiki_chunks["test"], device, n_loops=p) for p in wiki_passes}
     s1_toks = {str(p): benchmark_throughput_qwen(conn1, wiki_chunks["test"], device, n_loops=p) for p in (1, 2)}
     s1_diag = conn1.analyze_connectome()
     p_ids = torch.tensor(tokenizer.encode("When ice melts in warm water, it", add_special_tokens=False)[:20], device=device).unsqueeze(0)
     s1_100 = conn1.probe_connectome_dynamics(tokenizer, p_ids, n_passes=20 if args.smoke_test else 100)
     print(
-        f"-> Stage 1 Connectome: Core P1/P2={[round(s1_eval['passes'][f'pass_{p}']['core_avg']*100,2) for p in (1,2)]}% "
-        f"| OOD P1={s1_eval['passes']['pass_1']['ood_avg']*100:.2f}% | All7 P1={s1_eval['passes']['pass_1']['overall_7_avg']*100:.2f}% "
+        f"-> Stage 1 Connectome ({conn1.total_nodes}n): Core P1/P2={[round(s1_eval['passes'][f'pass_{p}']['core_avg']*100,2) for p in (1,2)]}% "
+        f"| OOD P1/P2={[round(s1_eval['passes'][f'pass_{p}']['ood_avg']*100,2) for p in (1,2)]}% "
+        f"| All7 P1/P2={[round(s1_eval['passes'][f'pass_{p}']['overall_7_avg']*100,2) for p in (1,2)]}% "
         f"| WikiPPL={s1_wiki['pass_1']:.2f}/{s1_wiki['pass_2']:.2f} | tok/s={int(s1_toks['1'])}\n"
-        f"   Scores P1: { {k: round(v*100, 1) for k, v in s1_eval['passes']['pass_1']['scores'].items()} }",
+        f"   Scores P1: { {k: round(v*100, 1) for k, v in s1_eval['passes']['pass_1']['scores'].items()} }\n"
+        f"   Scores P2: { {k: round(v*100, 1) for k, v in s1_eval['passes']['pass_2']['scores'].items()} }",
         flush=True,
     )
+
+    if args.stage1_only:
+        conn1.eval_disable_top_down = True
+        td_lesion_suite = {
+            "arc_challenge": suite["arc_challenge"],
+            "openbookqa": suite["openbookqa"],
+            "boolq": suite["boolq"],
+        }
+        td_lesion = eval_suite_qwen(conn1, tokenizer, td_lesion_suite, device, pass_nums=(2,), batch_seqs=8, max_seq_len=320)
+        conn1.eval_disable_top_down = False
+        _free_gpu(conn1, base1)
+
+        s1_only_results: dict[str, Any] = {
+            "model_id": MODEL_ID,
+            "base_total_params": int(total_base_params),
+            "gpu_name": gpu_name,
+            "nodes_per_layer": int(args.nodes_per_layer),
+            "total_nodes": int(28 * args.nodes_per_layer),
+            "s1_lr": float(args.s1_lr),
+            "task_counts": {k: len(v) for k, v in suite.items()},
+            "smoke_test": bool(args.smoke_test),
+            "frozen_base": {
+                "passes": fr_eval["passes"],
+                "wiki_test_ppl": fr_wiki,
+                "tok_per_sec": fr_toks,
+            },
+            "stage1_connectome": {
+                "trainable_params": s1_payload["trainable_params"],
+                "active_synapses": s1_payload["active_synapses"],
+                "best_step": s1_payload["best_step"],
+                "best_val_p1": s1_payload["best_val_p1"],
+                "val_curve": s1_payload["val_curve"],
+                "train_time_sec": s1_payload["train_time_sec"],
+                "peak_vram_mb": s1_payload["peak_vram_mb"],
+                "passes": s1_eval["passes"],
+                "flips": s1_eval["flips"],
+                "pulse_stats": s1_eval["pulse_stats"],
+                "wiki_ppl": s1_wiki,
+                "tok_per_sec_by_pass": s1_toks,
+                "connectome_diagnostics": s1_diag,
+                "stability_100": s1_100,
+                "top_down_lesion": td_lesion["passes"],
+            },
+        }
+        out_json = out_dir / "summary_qwen15b_stage1.json"
+        with open(out_json, "w") as f:
+            json.dump(s1_only_results, f, indent=2)
+        compare_1x = None
+        if args.compare_json:
+            cmp_path = Path(args.compare_json) if Path(args.compare_json).is_absolute() else root / args.compare_json
+            if cmp_path.exists():
+                with open(cmp_path) as cf:
+                    compare_1x = json.load(cf)
+        make_qwen15b_stage1_scaling_plots(s1_only_results, out_dir, compare_1x=compare_1x)
+        print(
+            f"-> Top-Down Causal Lesion (P2 no-TD): { {k: round(v*100, 2) for k, v in td_lesion['passes']['pass_2']['scores'].items()} }\n"
+            f"   Saved Stage-1-only results & plots to {out_dir}",
+            flush=True,
+        )
+        return
+
     _free_gpu(conn1, base1)
 
     # Stage 2: Train & Evaluate Combined Locked-P1 Connectome + L9..L17 LoRA
     s2_payload = _train_or_load_stage2(ckpt_dir, s1_payload, tokenizer, pools, wiki_chunks, val_items, args, device)
     base2 = _load_base_15b(device)
     conn2 = GlobalConnectomePulseLLM(
-        base2, nodes_per_layer=16, sparsity_p=1.0, gate_init=0.20, use_triton=True, gradient_checkpointing=False, seed=args.seed
+        base2,
+        nodes_per_layer=args.nodes_per_layer,
+        sparsity_p=1.0,
+        gate_init=0.20,
+        use_triton=True,
+        gradient_checkpointing=False,
+        seed=args.seed,
     ).to(device)
     comb2 = ConnectomeMidLoopLoRALLM(
         connectome=conn2,

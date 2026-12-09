@@ -6,6 +6,7 @@ import copy
 import sys
 from pathlib import Path
 
+import pytest
 import torch
 import torch.nn.functional as F
 from transformers import Qwen2Config, Qwen2ForCausalLM
@@ -17,6 +18,11 @@ if str(ROOT) not in sys.path:
 from connectome_refine_lora import ConnectomeMidLoopLoRALLM
 from global_connectome_pulse import GlobalConnectomePulseLLM
 from reasoning_loop_trainer import compute_reasoning_mc_loss, score_mc_choices_from_logits
+from triton_stable_bipolar_kernel import (
+    stable_bipolar_lif,
+    stable_bipolar_lif_infer_stateful,
+    stable_bipolar_lif_reference,
+)
 
 
 def _tiny_qwen2(dtype: torch.dtype = torch.bfloat16) -> Qwen2ForCausalLM:
@@ -181,3 +187,48 @@ def test_qwen2_bf16_combined_locked_p1_checkpoint_and_no_grad_parity() -> None:
         atol=1e-5,
         rtol=1e-4,
     )
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="ROCm GPU required")
+def test_triton_stable_bipolar_48_nodes_parity() -> None:
+    """Verify Triton BLOCK_N=64 (N=48) forward, 7 backward grads, and stateful carry parity."""
+    torch.manual_seed(17)
+    device = torch.device("cuda:0")
+    bsz, seq_len, n_groups, n_neurons = 3, 37, 1, 48
+
+    ref_vars = [
+        (torch.randn(bsz, seq_len, n_groups, n_neurons, device=device) * 0.7).detach().requires_grad_(True),
+        (torch.randn(n_groups, n_neurons, n_neurons, device=device) * 0.04).detach().requires_grad_(True),
+        torch.full((n_groups, n_neurons), 0.75, device=device).requires_grad_(True),
+        torch.full((n_groups, n_neurons), 0.96, device=device).requires_grad_(True),
+        torch.full((n_groups, n_neurons), 0.65, device=device).requires_grad_(True),
+        torch.softmax(torch.randn(n_groups, 4, n_neurons, device=device) * 0.2, dim=1).detach().requires_grad_(True),
+        torch.full((n_groups, n_neurons), 0.25, device=device).requires_grad_(True),
+    ]
+    tri_vars = [v.detach().clone().requires_grad_(True) for v in ref_vars]
+
+    p_ref = stable_bipolar_lif_reference(*ref_vars, bf16_dot=True)
+    p_tri = stable_bipolar_lif(*tri_vars, use_triton=True)
+    assert torch.allclose(p_tri, p_ref, atol=2e-2, rtol=2e-2)
+
+    grad_w = torch.randn_like(p_ref) / float(p_ref.numel())
+    (p_ref * grad_w).sum().backward()
+    (p_tri * grad_w).sum().backward()
+
+    for vt, vr in zip(tri_vars, ref_vars):
+        assert vt.grad is not None and vr.grad is not None
+        cos = float(F.cosine_similarity(vt.grad.flatten(), vr.grad.flatten(), dim=0).item())
+        assert cos > 0.999
+
+    with torch.no_grad():
+        u1 = ref_vars[0][:, :19].detach()
+        u2 = ref_vars[0][:, 19:].detach()
+        args = [v.detach() for v in ref_vars[1:]]
+        p1_r, st_r = stable_bipolar_lif_reference(u1, *args, bf16_dot=True, return_state=True)
+        p2_r, st2_r = stable_bipolar_lif_reference(u2, *args, bf16_dot=True, init_state=st_r, return_state=True)
+        p1_t, st_t = stable_bipolar_lif_infer_stateful(u1, *args, use_triton=True)
+        p2_t, st2_t = stable_bipolar_lif_infer_stateful(u2, *args, init_state=st_t, use_triton=True)
+        assert torch.allclose(p1_t, p1_r, atol=2e-2, rtol=2e-2)
+        assert torch.allclose(p2_t, p2_r, atol=2e-2, rtol=2e-2)
+        for sr, st in zip(st2_r, st2_t):
+            assert torch.allclose(st, sr, atol=2e-2, rtol=2e-2)

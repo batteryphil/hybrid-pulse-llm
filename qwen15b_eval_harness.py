@@ -657,3 +657,160 @@ def make_qwen15b_plots(results: dict[str, Any], out_dir: Path) -> None:
     fig.savefig(out_dir / "qwen15b_convergence_ppl_and_100loop.png", dpi=180)
     plt.close(fig)
 
+
+def make_qwen15b_stage1_scaling_plots(
+    results: dict[str, Any],
+    out_dir: Path,
+    compare_1x: dict[str, Any] | None = None,
+) -> None:
+    """Generate 3 clean PNG figures comparing Stage-1-only biological connectome node scaling."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    frozen = results["frozen_base"]["passes"]["pass_1"]
+    s1 = results["stage1_connectome"]
+    total_nodes = int(results.get("total_nodes", s1.get("connectome_diagnostics", {}).get("total_nodes", 1344)))
+    npl = int(results.get("nodes_per_layer", max(1, total_nodes // 28)))
+    s1_1x = compare_1x["stage1_connectome"] if compare_1x and "stage1_connectome" in compare_1x else None
+
+    # 1. Per-Task Benchmarks + Aggregate Scaling Curve (0 -> 448 -> 1344 nodes)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16.5, 6.2))
+    tasks = list(CORE_TASKS) + list(OOD_TASKS)
+    labels = ["ARC-C\n(1172)", "OBQA\n(500)", "SciQ\n(1000)", "PIQA\n(1838)", "BoolQ\n(OOD)", "Wino\n(OOD)", "MMLU\n(OOD)"]
+    x = np.arange(len(tasks)) * 1.4
+    series = [
+        ("Frozen 1.5B", frozen["scores"], "#64748b"),
+    ]
+    if s1_1x is not None:
+        series.append(("1× Connectome (448n P2)", s1_1x["passes"]["pass_2"]["scores"], "#0284c7"))
+    series.append((f"{npl}/L ({total_nodes}n P1)", s1["passes"]["pass_1"]["scores"], "#2563eb"))
+    series.append((f"{npl}/L ({total_nodes}n P2)", s1["passes"]["pass_2"]["scores"], "#16a34a"))
+
+    w = 0.24 if len(series) == 4 else 0.31
+    offsets = np.linspace(-(len(series) - 1) * w / 2.0, (len(series) - 1) * w / 2.0, len(series))
+    for off, (lab, sc_dict, col) in zip(offsets, series):
+        vals = [sc_dict[t] * 100.0 for t in tasks]
+        bars = ax1.bar(x + off, vals, width=w, color=col, label=lab, alpha=0.92)
+        for b in bars:
+            ax1.text(b.get_x() + b.get_width() / 2.0, b.get_height() + 0.8, f"{b.get_height():.1f}", ha="center", va="bottom", fontsize=6.0, rotation=90)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(labels, fontsize=9)
+    ax1.set_ylim(25, 110)
+    ax1.set_ylabel("Zero-Shot Accuracy (%)", fontsize=10)
+    ax1.set_title("Official 7,777-Item Benchmarks (Stage-1 Connectome Scaling, No LoRA)", fontsize=11, fontweight="bold")
+    ax1.grid(axis="y", alpha=0.25)
+    ax1.legend(loc="lower right", fontsize=8.0, framealpha=0.95)
+
+    pts: list[tuple[int, str, dict[str, Any]]] = [(0, "0\n(Frozen)", frozen)]
+    if s1_1x is not None:
+        pts.append((448, "448\n(1× P2)", s1_1x["passes"]["pass_2"]))
+    pts.append((total_nodes, f"{total_nodes}\n(P1)", s1["passes"]["pass_1"]))
+    xs_scale = np.arange(len(pts) + 1)
+    pt_labels = [p[1] for p in pts] + [f"{total_nodes}\n(P2)"]
+    pt_dicts = [p[2] for p in pts] + [s1["passes"]["pass_2"]]
+    all_ys: list[float] = []
+    for key, col, mk, lab in (
+        ("core_avg", "#2563eb", "o-", "Core-4 Avg (4,510)"),
+        ("overall_7_avg", "#16a34a", "s-", "All-7 Avg (7,777)"),
+        ("ood_avg", "#7c3aed", "^--", "Unseen OOD-3 Avg (3,267)"),
+    ):
+        ys = [d[key] * 100.0 for d in pt_dicts]
+        all_ys.extend(ys)
+        ax2.plot(xs_scale, ys, mk, color=col, linewidth=2.2, label=lab)
+        for xi, yi in zip(xs_scale, ys):
+            if xi == 0:
+                if key == "core_avg":
+                    ax2.text(xi, yi + 0.28, f"{yi:.2f}%", ha="center", va="bottom", fontsize=7.5, color=col, fontweight="bold")
+                elif key == "overall_7_avg":
+                    ax2.text(xi + 0.14, yi, f"{yi:.2f}%", ha="left", va="center", fontsize=7.5, color=col, fontweight="bold")
+                else:
+                    ax2.text(xi, yi - 0.28, f"{yi:.2f}%", ha="center", va="top", fontsize=7.5, color=col, fontweight="bold")
+            else:
+                ax2.text(xi, yi + 0.25, f"{yi:.2f}%", ha="center", va="bottom", fontsize=7.5, color=col, fontweight="bold")
+    ax2.set_xticks(xs_scale)
+    ax2.set_xticklabels(pt_labels, fontsize=9)
+    ax2.set_xlim(-0.35, float(xs_scale[-1]) + 0.35)
+    ax2.set_ylim(min(all_ys) - 0.9, max(all_ys) + 0.95)
+    ax2.set_ylabel("Macro Accuracy (%)", fontsize=10)
+    ax2.set_title("Biological Connectome Node Scaling (0 → 448 → 1,344 Nodes)", fontsize=11, fontweight="bold")
+    ax2.grid(alpha=0.25)
+    ax2.legend(loc="lower right", fontsize=8.5, framealpha=0.95)
+    fig.suptitle(f"Qwen2.5-1.5B-Instruct: {total_nodes}-Node Stage-1 Connectome Scaling (No LoRA)", fontsize=13, fontweight="bold")
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    fig.savefig(out_dir / "qwen15b_3x_scaling_benchmarks.png", dpi=180)
+    plt.close(fig)
+
+    # 2. 28x28 Connectome Wiring Map & Per-Layer Biological Silence
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.0, 5.8))
+    w_mat = np.array(s1["connectome_diagnostics"]["layer_abs_matrix"], dtype=float)
+    im = ax1.imshow(w_mat * 1e3, cmap="magma", origin="lower", aspect="auto")
+    ax1.set_xlabel("Source Layer (0..27)", fontsize=10)
+    ax1.set_ylabel("Destination Layer (0..27)", fontsize=10)
+    ax1.set_title(f"Learned 28×28 Connectome |W| (×1e-3)\n({total_nodes} Nodes, {s1['active_synapses']:,} Synapses)", fontsize=11, fontweight="bold")
+    fig.colorbar(im, ax=ax1, fraction=0.046, pad=0.04)
+
+    pstats = (s1.get("pulse_stats") or {}).get("per_layer_stats", [])
+    if pstats:
+        ly = np.arange(len(pstats))
+        sil = [d["sparsity"] * 100.0 for d in pstats]
+        ef = [d.get("e_fire_rate", 0.0) * 100.0 for d in pstats]
+        inf = [d.get("i_fire_rate", 0.0) * 100.0 for d in pstats]
+        ax2.plot(ly, sil, "o-", color="#dc2626", linewidth=2.0, label="Neuronal Silence (%)")
+        ax2.plot(ly, ef, "^--", color="#2563eb", linewidth=1.6, label="Excitatory Fire (%)")
+        ax2.plot(ly, inf, "v:", color="#7c3aed", linewidth=1.6, label="Inhibitory Fire (%)")
+    ax2.set_xlabel("Transformer Layer (0..27)", fontsize=10)
+    ax2.set_ylabel("Percentage (%)", fontsize=10)
+    ax2.set_title("Per-Layer Biological Silence & E/I Firing", fontsize=11, fontweight="bold")
+    ax2.grid(alpha=0.25)
+    ax2.legend(loc="best", fontsize=8.5)
+    fig.suptitle(f"Emergent 28-Layer Connectome Anatomy ({total_nodes} Nodes on Qwen2.5-1.5B)", fontsize=13, fontweight="bold")
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    fig.savefig(out_dir / "qwen15b_3x_connectome_anatomy.png", dpi=180)
+    plt.close(fig)
+
+    # 3. Convergence, WikiText-2 PPL (+ Lesion Note) & 100-Pass Stability
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16.5, 5.2))
+    vc_3x = s1.get("val_curve", [])
+    if s1_1x and s1_1x.get("val_curve"):
+        vc_1x = s1_1x["val_curve"]
+        ax1.plot([r["step"] for r in vc_1x], [r["p1"] * 100.0 for r in vc_1x], "o--", color="#0284c7", label="1× 448n Val P1 (500st)")
+    if vc_3x:
+        ax1.plot([r["step"] for r in vc_3x], [r["p1"] * 100.0 for r in vc_3x], "s-", color="#16a34a", label=f"3× {total_nodes}n Val P1")
+    ax1.set_xlabel("Training Step", fontsize=9.5)
+    ax1.set_ylabel("Unseen Val Split Accuracy (%)", fontsize=9.5)
+    ax1.set_title("Stage-1 Validation Curve", fontsize=10.5, fontweight="bold")
+    ax1.grid(alpha=0.25)
+    ax1.legend(loc="lower right", fontsize=8)
+
+    w_labels = ["Frozen"]
+    w_vals = [results["frozen_base"]["wiki_test_ppl"]]
+    w_cols = ["#64748b"]
+    if s1_1x is not None:
+        w_labels.append("1× P1")
+        w_vals.append(s1_1x["wiki_ppl"]["pass_1"])
+        w_cols.append("#0284c7")
+    for p_k in sorted(s1["wiki_ppl"].keys(), key=lambda z: int(z.split("_")[1])):
+        w_labels.append(f"3× P{p_k.split('_')[1]}")
+        w_vals.append(s1["wiki_ppl"][p_k])
+        w_cols.append("#16a34a" if p_k == "pass_1" else "#22c55e")
+    bars = ax2.bar(np.arange(len(w_labels)), w_vals, color=w_cols)
+    for b in bars:
+        ax2.text(b.get_x() + b.get_width() / 2.0, b.get_height() + 0.15, f"{b.get_height():.2f}", ha="center", va="bottom", fontsize=7.5)
+    ax2.set_xticks(np.arange(len(w_labels)))
+    ax2.set_xticklabels(w_labels, fontsize=8.5)
+    ax2.set_ylim(0, max(w_vals) * 1.2)
+    ax2.set_ylabel("WikiText-2 Test PPL (lower = better)", fontsize=9.5)
+    ax2.set_title("WikiText-2 Fluency Retention", fontsize=10.5, fontweight="bold")
+    ax2.grid(axis="y", alpha=0.25)
+
+    st_curve = s1["stability_100"]["curves"]["rel_step_delta"]
+    ax3.plot(np.arange(1, len(st_curve) + 1), st_curve, color="#16a34a", linewidth=2.0, label=f"{total_nodes}n Stateless")
+    ax3.set_xscale("log")
+    ax3.set_xlabel("Connectome Pass Index (1..100, log)", fontsize=9.5)
+    ax3.set_ylabel("Relative Step Delta", fontsize=9.5)
+    ax3.set_title("100-Pass Global Connectome Stability", fontsize=10.5, fontweight="bold")
+    ax3.grid(alpha=0.25)
+    ax3.legend(loc="upper right", fontsize=8)
+    fig.suptitle(f"Qwen2.5-1.5B ({total_nodes} Nodes): Convergence, Fluency & 100-Pass Dynamics", fontsize=13, fontweight="bold")
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    fig.savefig(out_dir / "qwen15b_3x_convergence_lesion_and_100loop.png", dpi=180)
+    plt.close(fig)
+

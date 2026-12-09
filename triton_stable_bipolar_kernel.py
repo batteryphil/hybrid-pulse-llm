@@ -485,10 +485,12 @@ def _pad_lif_inputs(
     beta_slow: torch.Tensor,
 ) -> tuple[int, int, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     n_neurons = u.shape[-1]
-    if n_neurons == 128:
-        block_n = 128
-    elif 1 <= n_neurons <= 32:
+    if 1 <= n_neurons <= 32:
         block_n = 32
+    elif n_neurons <= 64:
+        block_n = 64
+    elif n_neurons <= 128:
+        block_n = 128
     else:
         raise AssertionError(f"Unsupported n_neurons={n_neurons} for Triton kernel")
 
@@ -693,7 +695,7 @@ def stable_bipolar_lif(
 ) -> torch.Tensor:
     """Run Hard-Reset Bounded Bipolar Two-Timescale LIF via Triton or PyTorch fallback."""
     n_neurons = u.shape[-1]
-    if u.is_cuda and use_triton and (n_neurons == 128 or 1 <= n_neurons <= 32) and alpha.shape[1] == 4:
+    if u.is_cuda and use_triton and (1 <= n_neurons <= 128) and alpha.shape[1] == 4:
         return _StableBipolarAutograd.apply(
             u, W_rec, decay_fast, decay_slow, thresh, alpha, beta_slow
         )
@@ -716,7 +718,7 @@ def stable_bipolar_lif_infer_stateful(
 ) -> tuple[torch.Tensor, tuple[torch.Tensor, ...]]:
     """Run stateful Hard-Reset Bounded Bipolar LIF inference via fused Triton (runtime T) or PyTorch."""
     bsz, seq_len, n_groups, n_neurons = u.shape
-    if u.is_cuda and use_triton and (n_neurons == 128 or 1 <= n_neurons <= 32) and alpha.shape[1] == 4:
+    if u.is_cuda and use_triton and (1 <= n_neurons <= 128) and alpha.shape[1] == 4:
         _, block_n, u_c, w_c, df_c, ds_c, th_c, al_c, bs_c = _pad_lif_inputs(
             u, W_rec, decay_fast, decay_slow, thresh, alpha, beta_slow
         )
