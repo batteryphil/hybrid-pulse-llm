@@ -2,7 +2,19 @@
 
 Experiments grafting **Triton-fused Numerical-Pulse Leaky Integrate-and-Fire (LIF) + Multi-Delay + Dale's-Law 80/20 Excitatory/Inhibitory** layers into a frozen tiny LLM (`HuggingFaceTB/SmolLM2-135M`).
 
-Instead of binary `0/1` spikes, each firing neuron emits a **continuous graded numerical pulse** (`0` inside the deadzone, signed magnitude when thresholded), combined with causal 4-tap input/recurrent delays, sparse 15% vs. 100% all-to-all connectivity, and custom **Triton forward + backward kernels** verified on AMD ROCm (RX 9060 XT).
+Instead of binary `0/1` spikes, each firing neuron emits a **continuous graded numerical pulse** (`0` inside the deadzone, signed magnitude when thresholded), combined with causal 4-tap input/recurrent delays, sparse 15% vs. 100% all-to-all connectivity, Pass-Gated Refinement LoRA (`L11–L18`, `<= 1/3` depth), and custom **Triton forward + backward kernels** verified on AMD ROCm (RX 9060 XT).
+
+### Headline Progression Across Architectures
+
+| Milestone | Key Architecture | 6-Task Macro Avg | ARC-Challenge | WikiText PPL | Highlight |
+|---|---|---:|---:|---:|---|
+| Frozen Base (`SmolLM2-135M`) | Base only (`0` params) | `50.00%` | `26.3%` | `32.14` | Zero-shot baseline |
+| 3L Sparse Pulse (`§2`) | `[7, 15, 23]` LIF + Delays (`498K`) | `54.11%` | `26.0%` | `16.48` | `+4.11%` Macro, `122.5×` Triton speedup |
+| 30L Scattered + Mesh (`§3`) | 30L uniform sparse E/I (`498K–501K`) | `55.17%` | `27.3%` | `14.64` | Spreading beats 3L; Mesh tops ARC-C |
+| v2 Middle-Core Mesh (`§7`) | `L11–18` Loop + Pulse Fibers (`544K`) | `55.78%` | `30.0%` | `15.45` | `1.05×` adaptive routing matches P2 |
+| Pass-2/3 Refine LoRA (`§9`) | `lora_active_from_pass=2` (`1.85M`) | `55.56%` | `28.3%` | **`14.25`** *(Dense)* | Lowest WikiPPL, `53×` rewrite delta (`Mesh`) |
+| **Reasoning `v2 Mesh` (`§10`)** | Contrastive + CoT (`544K`) | **`57.39%`** *(st)* / `57.50%` *(b16)* | `31.3%` | `15.50` | Fast P1/P4 (`3,865 / 2,475 tok/s`) |
+| **Reasoning `Refine LoRA + Mesh` (`§10`)** | Pass-2/3 LoRA + Contrastive + CoT (`1.85M`) | **`57.39%`** *(st)* / **`57.61%`** *(b16 P3)* | **`33.7%`** *(b16 **`34.3%`**)* | `14.88` *(P2–6)* | **`+4.7%` P1→P2 jump**, `net +14` flips, OOD retained |
 
 ---
 
