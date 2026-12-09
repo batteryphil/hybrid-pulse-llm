@@ -146,7 +146,23 @@ To fix both the cold-start 800-step under-training and Pass-1 interference, `LoR
 ![Refinement LoRA Convergence, WikiPPL & Speed](results_refine_lora/refine_lora_ppl_and_speed.png)
 ![Refinement LoRA 100-Loop Dynamics](results_refine_lora/refine_lora_100loop_dynamics.png)
 
-### 10. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
+### 10. Contrastive + CoT Reasoning-Loop Training (`800` Steps, Zero Test Leakage)
+To test whether training directly on **multi-pass reasoning self-correction** unlocks the `1.85M` Pass-2/3 Refinement LoRA compared to the lighter `544K` non-LoRA `v2 Mid-Core Mesh`, we warm-started both Mesh models and trained them for `800` steps on a strictly separated `train` mix: contrastive multiple-choice + stop-gradient margin improvement (`ARC-Easy/Challenge`, `OpenBookQA`, `SciQ`, `PIQA`, `CommonsenseQA` `train` splits only, `2×` loss weight when Pass 1 is wrong), masked `GSM8K` CoT `train` solutions, and a `WikiText-2` fluency anchor — holding out all `test` splits plus two **unseen-task OOD** benchmarks (`BoolQ`, `Winogrande`):
+
+| Condition (Post-Reasoning) | Best Step | Val Acc (`P1 → P3`) | Core Macro (`P1 / P2 / P3 / P4`) | Stateful P3 | Adaptive Best | ARC-C (`P1 → P2/3 → P4`) | `ARC-C` Flips (`P1→2` / `P1→3`) | `OBQA` (`P1 → P3`, Flips) | OOD `BoolQ / Winogrande` | WikiPPL (`P1 → P3 → P6`) | Tok/s (`P1 / P2 / P3`) |
+|---|---:|---:|---|---:|---|---:|---|---|---|---:|---:|
+| `reasoning_v2_mesh` (`544K`, no LoRA) | `800` | `48.7 → 50.0%` | `57.17 / 57.22 / 57.17 / 57.28%` | **57.39%** | `57.50%` (`1.00×`) | `30.7 → 30.7 → 31.3%` | `+1/-1` / `+4/-1` (`net +3`) | `44.3 → 45.0%` (`+4/-2`, `+2`) | `55.3% / 55.7%` | `15.50 / 15.53 / 15.54` | `3,865 / 3,033 / 2,475` |
+| **`reasoning_refine_lora_mesh`** (`1.85M`, Pass-2/3) | `800` | `46.0 → 52.0%` | `56.39 → 57.11 →` **`57.22%`** `→ 57.17%` | **57.39%** | **`57.61%`** *(P3 `1.53×`, ARC `34.3%` @ `1.40×`)* | **`29.0 → 33.7 → 33.0%`** | **`+22/-8` (`+14`)** / **`+20/-7` (`+13`)** | **`43.0 → 46.0%`** (`+16/-7`, `+9`) | **`58.0% / 56.0%`** | **`15.25 → 14.89 → 14.88`** | `3,870 / 2,720 / 2,108` |
+
+- **Yes — reasoning training unlocks true Pass-2/3 self-correction on Refinement LoRA:** Before reasoning training, `converged_refine_lora_mesh` had `44.7%` val accuracy and `-0.12%` Pass 1→3 Macro drop (`28.3%` max `ARC-C`). After `800` steps of contrastive + CoT reasoning training, `reasoning_refine_lora_mesh` leaps **`+4.7%` on `ARC-Challenge` from Pass 1 → Pass 2 (`29.0% → 33.7%`, holding `33.7%` at Pass 3)**, fixes **`22` Pass-1 errors vs `8` regressions** (`+14` net `ARC-C` flips on Pass 1→2; `+13` net on Pass 1→3; `+9` net on `OBQA` `43.0% → 46.0%`), and hits a new batch-16 all-time best of **`57.61%` Macro Avg (`34.0–34.3%` `ARC-C`)** — all while lowering held-out `WikiPPL` from **`15.25 → 14.88`** across loops and preserving **`45.7%`** pulse sparsity.
+- **`reasoning_v2_mesh` (`544K`) still owns Pass-1 & Stateful efficiency:** Without LoRA, `reasoning_v2_mesh` surges to a new all-time zero-shot Macro Avg on Pass 1–4 (**`57.17% → 57.28%`**, `57.50%` batch-16 P1) and **`3,033 / 2,475 tok/s`**, proving even `544K` sparse adapters gain `+1.5%` Macro Avg from reasoning-loop supervision, though without LoRA capacity in `L11–L18` it shows smaller per-item loop flips (`+4/-1` on `ARC-C`) and loses `~3.4%` on unseen `BoolQ` (`58.7% → 55.3%`) whereas **Refinement LoRA preserves both OOD `BoolQ` (`58.0%`) and `Winogrande` (`56.0%`, `+8/-6` net `+2`)**.
+- **Bounded 100-loop dynamics hold:** Both models remain fixed-point stable out to `100` loops (`cos100 = 1.00000 / 0.99997`, `delta100 = 0.00042 / 0.00047`).
+
+![Reasoning Accuracy Progression](results_reasoning_loop/reasoning_accuracy_progression.png)
+![OOD Generalization and Self-Correction Flips](results_reasoning_loop/reasoning_ood_and_flips.png)
+![Reasoning Validation, WikiPPL and 100-Loop Dynamics](results_reasoning_loop/reasoning_val_ppl_and_100loop.png)
+
+### 11. Cross-Chunk Streaming Memory (`4 × 64` Tokens, KV Cache Reset Every Chunk)
 - Carrying `BipolarPulseLayer` membrane + slow-trace state across 64-token KV-cache resets yielded **`+14.41` PPL** recovery right after chunk boundaries (`67.36` vs. `81.76` when state is wiped) on `stream_bipolar_interleaved_sparse`, while exposing why unbounded soft reset requires hard-reset / bounded `tanh` clamping (implemented in `triton_stable_bipolar_kernel.py`).
 - Across all experiments, **15% sparse E/I wiring** matched or outperformed **100% all-to-all** connectivity.
 
@@ -159,12 +175,13 @@ To fix both the cold-start 800-step under-training and Pass-1 interference, `LoR
 - `looped_pulse.py`: `DenseFeedbackBridge`, `PulseFeedbackBridge`, and `LoopedHybridLLM` for learned `L29 -> Bridge -> L0` multi-pass feedback anchored to `x_0`.
 - `middle_loop_pulse.py`: `MiddleLoopHybridLLM` for Inkling-style Prelude → Looped Middle Core (`<= 1/3` weights/layers) → Coda with v2 RMS-matched CoreBridge, pass embeddings, and cross-pass pulse fibers.
 - `lora_middle_loop.py`: `LoRALinear` (merge/unmerge + `enabled` pass-gating), `FrozenScatteredBase`, and `LoRAMiddleLoopWrapper` (`lora_active_from_pass`) for shared or Pass-2/3 Refinement LoRA middle-core looping.
+- `reasoning_loop_trainer.py`: Leak-free HF `train`/`val`/OOD (`BoolQ`, `Winogrande`) loaders, differentiable multi-pass contrastive MC + stop-gradient self-correction loss, masked `GSM8K` CoT SFT loss, and flip telemetry.
 - `triton_pulse_kernel.py`: Fused Triton forward/backward kernels for unipolar full-discharge LIF (`122.5×` inf / `74.7×` train speedup).
 - `triton_bipolar_pulse_kernel.py`: Fused Triton forward/backward kernels with carried cross-chunk streaming state (`v`, `m`, `p_hist`).
 - `triton_stable_bipolar_kernel.py`: Explosion-proof hard-reset bounded bipolar two-timescale LIF Triton kernels (including `BLOCK_N=32` small-group support and `stable_bipolar_lif_infer_stateful` runtime-`T` stateful inference).
 - `hybrid_llm.py`: Hook-based `HybridPulseLLM` supporting interleaved (`[7, 15, 23]`), parallel stream (`256n`), all-to-all neurons, all-layer hub (`30 → 1`), and mixed pulse+MLP grafting.
-- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
-- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, and Triton parity.
+- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`, `run_reasoning_loop_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
+- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, and Triton parity.
 
 ---
 
@@ -203,6 +220,9 @@ TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_lora_middle_
 
 # Train & evaluate warm-started Converged Pass-2/3 Refinement LoRA (reuses ./checkpoints)
 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_converged_refine_lora_benchmark.py --ckpt-dir ./checkpoints --out-dir results_refine_lora --max-steps 2000 --train-loops 3
+
+# Train & evaluate Contrastive + CoT Reasoning-Loop models (zero test leakage, OOD BoolQ/Winogrande)
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_reasoning_loop_benchmark.py --ckpt-dir ./checkpoints --out-dir results_reasoning_loop --steps 800 --train-loops 3
 ```
 
 ## License
