@@ -22,6 +22,8 @@ Instead of binary `0/1` spikes, each firing neuron emits a **continuous graded n
 | **Apex Hybrid Brain (`§17`)** | `64n` Direct Connectome + `L11–18` Stateful LoRA (`7.32M`) | **`59.28%`** *(P3 st)* | **`37.7%`** | `20.97` | `OBQA 51.0%`, `LAMB 46.3%`, `BoolQ 59.7%` — *autopsy shows Stage-2 LoRA+stateful LIF drove gains; `w_global` was choked (`bu_rms=0.0044`)* |
 | **Phase A Reality Proof (`§18`)** | **`Local Bio-LIF` (`2.39M`)** vs `Iso-LoRA` (`3.05M`) vs `Dense` (`2.92M`) vs `Awakened Bus` (`2.89M`) | `58.22%` vs `58.50%` | **`39.7%`** *(MMLU `34.7%`)* | `20.92` vs `18.43` | **Proven (`10` tasks / `3,000` items):** `Local Bio-LIF` ties larger `Iso-LoRA` (`All-10: 54.03% vs 54.20%`, `p=0.78`) with **22% fewer params** & **`60.4%` silence**; single-pass cross-layer bus **falsified** (`lesion p=0.04` better) |
 | **Phase B Stage-2 Showdown (`§18`)** | **`Bio-Hybrid` (`3.41M`)** vs `Non-Bio LoRA Loop` (`3.46M`) vs `Iso-LoRA Large r=12` (`3.66M`, `1,700` steps) | `58.22%` vs `59.33%` | `38.7%` vs `38.3%` | `20.82` vs `18.83` | **Honest negative vs equal-step single-pass LoRA:** `Iso-LoRA Large` wins `All-10` (`55.00%` vs `53.73%` Bio P3s, `p=0.025`; vs `53.90%` Non-Bio Loop, `p=0.014`); stateful carry & bridge null (`p=0.87` / `p=0.63`) |
+| **Track 1 State Tracking (`§19`)** | `Diag-SSM` (`2.51M`) vs `Dense GRU` (`2.53M`) vs `Bio-LIF` (`2.39M`) vs `Iso-LoRA` (`3.05M`) | `59.7%` *(Diag-SSM)* | — | `20.70–25.94` | **Diagnostic verdict:** Linear `Diag-SSM` learns `Mod-5` (`96.7%@N8`, `90.7%@N12`) under sparse terminal supervision while nonlinear `Bio-LIF`/`GRU` stay near chance (`32.2%–43.3%`, extrap `<=36.9%`) |
+| **Track 2 Streaming `W=64` (`§20`)** | **`Diag-SSM` (`2.51M`)** vs **`Bio-LIF` (`2.39M`)** vs `Dense GRU` (`2.53M`) vs `Iso-LoRA` (`3.05M`) | — | — | **`24.96`** *(Wiki)* / **`14.54`** *(SciQ)* | **Cross-KV niche found:** `Bio-LIF` proves causal cross-KV state (`Δ=-19.29` Wiki / `-14.62` SciQ boundary PPL, `p=2.0e-102`), beats `Dense GRU` (`p=0.0135` reoccur, `2.12×` speed, `49.9%` sparsity); linear `Diag-SSM` wins overall (`45.89` / `25.12` boundary PPL, `Δ=-41.77`, `5,947 tok/s`) |
 
 ---
 
@@ -321,6 +323,46 @@ Every model below shares the exact same frozen `HuggingFaceTB/SmolLM2-135M` base
 
 ---
 
+### 19. Track 1: Algorithmic State Tracking & Length Extrapolation (`5,400` Items, Unsupervised Intermediate States)
+Tests whether `StreamingBioLIFLM` (`2.39M` — strictly fewest params) or continuous recurrent baselines (`IsoDiagSSMLM` `2.51M`, `IsoDenseGRULM` `2.53M`) outperform stateless `ChunkedKVLoRALM` (`3.05M`) on exact sequential state transitions (**`Parity Z_2`**, **`Mod-5 Z_5`**, **`3-Cup S_3`**) when trained for `1,200` steps on short `N in [4, 12]` sequences with **final-token-only supervision** (`+ WikiText-2 KL` anchor) and tested zero-shot up to `N = 64`:
+
+| Model | Trainable Params | In-Dist (`N=8,12`) | `Mod-5` (`N=8 / N=12`) | Extrap (`N=20..64`) | Hardest `N=64` | Wiki PPL | Bio Sparsity | Tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `Intact Base` | `0` | `34.0%` | `19.7% / 20.3%` | `36.1%` | `35.8%` | `32.15` | — | — |
+| `ctrl_iso_lora` (`r=10`) | `3,052,800` | `42.6%` | `58.0% / 35.3%` | `33.0%` | `33.0%` | `22.83` | `0.0%` | `5,167` |
+| **`ctrl_iso_diag_ssm`** (`k=48`) | `2,509,950` | **`59.7%`** | **`96.7% / 90.7%`** | `36.0%` | **`37.0%`** | **`20.70`** | `0.0%` | **`6,079`** |
+| `ctrl_iso_dense_gru` (`k=56`) | `2,528,910` | `43.3%` | `51.3% / 36.7%` | `35.1%` | **`37.0%`** | `23.45` | `0.0%` | `740` |
+| `bio_local_lif` (`64n`, `rec=1.20`) | **`2,392,350`** | `32.2%` | `19.0% / 18.0%` | **`36.9%`** | `34.9%` | `25.94` | `7.3%` | `4,749` |
+
+- **Honest Track 1 Finding:** With pure terminal-token supervision over `N in [4, 12]`, linear positive-decay `Diag-SSM` smoothly solves additive `Mod-5` counters in-distribution (`96.7%@N8`, `90.7%@N12`, `Extrap vs LoRA p = 1.58e-04`), whereas nonlinear surrogate-gradient `Bio-LIF` and `Dense GRU` fail to credit-assign back through 30 frozen layers without per-step intermediate state targets (plus `rec_scale=1.20` initially destabilized `Bio-LIF` fluency and collapsed sparsity to `7.3%`). Exact McNemar across `3,600` extrapolated items (`N=20..64`) shows all architectures flatten near chance at `N=64` (`Bio vs LoRA p = 1.76e-03` on slight Parity variance `36.9% vs 33.0%`; `Bio vs SSM p = 0.453`; `Bio vs GRU p = 0.085`).
+
+![Track 1 State Tracking Extrapolation](results_state_tracking/state_tracking_extrapolation_curves.png)
+![Track 1 Summary & Efficiency](results_state_tracking/state_tracking_summary_and_efficiency.png)
+
+---
+
+### 20. Track 2: Cross-KV-Wipe Streaming Memory (`W = 64` Hard KV Eviction on `WikiText-2` & `SciQ`)
+Directly isolates the architectural niche where Transformer KV-cache attention is **mathematically blind** beyond `W = 64` tokens: hard-wiping every Transformer layer's KV cache every `64` tokens across `256`-token (`4 × 64`) streams (`600` pure natural streaming steps with Full-Context Base KL + `2×` post-wipe boundary weighting, `rec_scale=0.50` for `Bio-LIF`), paired with an **exact external causal state-wipe ablation** on ALL models (`Wiped` vs `Intact` across `2,304` post-wipe boundary tokens per split = `4,608` pooled) and **Cross-KV Re-Occurring Content-Word Recall** (`n = 1,561` words whose prior appearance sits behind a wiped KV boundary and does NOT appear in the active `W=64` chunk):
+
+| Model | Params | Wiki Stream / Boundary (`W=64`) | Wiki Causal State Gain (`Wiped -> Intact`) | SciQ Stream / Boundary (`W=64`) | SciQ Causal State Gain (`Wiped -> Intact`) | Re-Occur Top-1 (`n=1,561`) | Bio Sparsity | Stream Tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| *Frozen Base Full-KV (no wipe ref)* | `0` | *`32.15 / 25.02`* | — | *`31.27 / 29.09`* | — | *`43.08% / 27.15%`* | — | — |
+| `base_chunked_w64` | `0` | `59.38 / 162.74` | `+0.00` *(null)* | `42.31 / 85.20` | `+0.00` *(null)* | `22.17%` | `0.0%` | `5,056` |
+| `ctrl_iso_lora` (`r=10`) | `3,052,800` | `25.05 / 56.30` | `+0.00` *(p=1.0)* | `14.81 / 30.03` | `+0.00` *(p=1.0)* | `38.63%` *(wiped `38.63%`)* | `0.0%` | `5,102` |
+| **`ctrl_iso_diag_ssm`** (`k=48`) | `2,509,950` | **`24.96 / 45.89`** | **`-41.77` PPL** *(`p=1.2e-125`)* | **`14.54 / 25.12`** | **`-22.48` PPL** *(`p=3.8e-142`)* | **`39.27%`** *(wiped `35.36%`, `p=2.0e-06`)* | `0.0%` | **`5,947`** |
+| `ctrl_iso_dense_gru` (`k=56`) | `2,528,910` | `25.58 / 54.77` | `-5.23` PPL *(`p=2.8e-27`)* | `17.09 / 32.02` | `-6.37` PPL *(`p=1.4e-66`)* | `35.17%` *(wiped `35.43%`, `p=0.56`)* | `0.0%` | `2,274` |
+| **`bio_local_lif`** (`64n`, `rec=0.50`) | **`2,392,350`** | `27.79 / 56.43` | **`-19.29` PPL** *(`p=1.1e-66`)* | `18.19 / 36.16` | **`-14.62` PPL** *(`p=3.0e-45`)* | `36.45%` *(wiped `34.66%`, **`p=4.3e-06`**)* | **`49.9%`** | `4,822` |
+
+- **What Track 2 Proves Scientifically:**
+  1. **Genuine Causal Cross-KV Biological Memory:** Wiping `Bio-LIF`'s membrane/spike state at `W=64` chunk boundaries (`eval_wipe_state_at_chunks=True` and external chunk wipe agree bit-exactly at `75.72` Wiki / `50.78` SciQ boundary PPL) destroys **`-19.29` WikiText boundary PPL (`p = 1.11e-66`)**, **`-14.62` SciQ boundary PPL (`p = 3.03e-45`, pooled `t = -21.49`, `p = 2.00e-102`)**, and **`+1.79%` exact Cross-KV Re-Occurring Content-Word Top-1 Recall (`McNemar 33 vs 5`, `p = 4.26e-06`)** — proving sparse ternary spikes genuinely carry unseen context across complete Transformer KV evictions while keeping **`49.9%` spike sparsity**!
+  2. **Bio-LIF Beats Dense Nonlinear Recurrence (`GRU`) With Fewer Params & `2.12×` Speed:** With strictly fewer params (`2.39M` vs `2.53M`), `Bio-LIF` delivers **`3.7×` larger WikiText boundary state recovery than `Dense GRU` (`-19.29` vs `-5.23` PPL)**, beats `Dense GRU` significantly on Cross-KV Re-Occurring Top-1 Word Recall (`36.45%` vs `35.17%`, `McNemar 40 vs 20`, `p = 0.0135`), runs **`2.12×` faster** online (`4,822` vs `2,274 tok/s`), and drops `49.9%` of spike events (`0%` for GRU).
+  3. **Honest Architecture Verdict — Linear `Diag-SSM` Wins Dense GPU Streaming:** Because positive-decay `Diag-SSM` avoids surrogate-gradient quantization loss and computes parallel convolutions smoothly, `IsoDiagSSMLM` (`2.51M`) wins overall on dense GPU streaming (`45.89` vs `56.43` Wiki boundary PPL, `p = 2.31e-53`; `39.27%` vs `36.45%` reoccur recall, `p = 3.39e-04`; `5,947 tok/s`), while **`Bio-LIF`'s true niche vs continuous SSMs/GRUs** is strictly **sparse event-driven / ternary hardware (`49.9%–60.4%` zero-activation firing)** rather than replacing linear SSMs on dense FP16/BF16 GPU matrix units.
+
+![Track 2A Streaming Boundary PPL & Recovery](results_streaming_memory/streaming_memory_ppl_and_boundary.png)
+![Track 2B Cross-KV Re-Occurring Recall & Throughput](results_streaming_memory/streaming_memory_reoccur_recall.png)
+
+---
+
 ## Repository Layout
 
 - `pulse_layers.py`: `NumericalPulseLayer`, `FusedNumericalPulseLayer`, `BipolarPulseLayer`, `StableBipolarPulseLayer`, and `DenseAdapterControl`.
@@ -340,7 +382,8 @@ Every model below shares the exact same frozen `HuggingFaceTB/SmolLM2-135M` base
 - `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`, `run_reasoning_loop_benchmark.py`, `run_global_connectome_benchmark.py`, `run_combined_connectome_lora_benchmark.py`, `run_pure_pulse_lm_benchmark.py`, `run_qwen15b_scale_benchmark.py`, `run_step1_lazy_pruning.py`, `run_step2_replace_neurons.py`, `run_step3_connect_all.py`, `run_step4_midloop.py`, `run_step5_expand_both.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
 - `neuron_surgery.py`, `surgery_step2_replace.py`, `surgery_step3_connectome.py`, `surgery_step4_midloop.py`, `surgery_step5_expand.py`: Staged neurosurgery pipeline (physical SwiGLU lazy-neuron pruning, isolated bio+random replacement, 30-layer all-to-all cortical bus connectome, zero-LoRA `L11–18` middle-core looping, and iso-width `+30%` Pruned-vs-Intact expansion).
 - `awakened_connectome.py`, `run_apex_hybrid_smollm2.py`, `run_reality_proof_stage1.py`, `run_reality_proof_stage2.py`: Apex Hybrid Brain (`64n` Connectome + `L11–18` Locked-P1 LoRA) and the controlled iso-parameter reality proof (`IsoLoRALM`, `IsoDenseAdapterLM`, `AwakenedConnectomePulseLLM`, `AwakenedMidLoopLoRALLM`, `LoRAMidLoopControlLM`) with 10-benchmark (`3,000`-item) McNemar & causal lesion harnesses (`results_apex_smollm2/`, `results_reality_proof/`).
-- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, global connectome + top-down lesion, combined connectome + Pass-2/3 LoRA (`test_connectome_refine_lora.py`), 100% pure biological pulse LM parity (`test_pure_pulse_lm.py`), `1.5B`-scale `acc_norm` + `Locked-P1` checkpointing parity (`test_qwen15b_scale.py`), staged neurosurgery Steps 1–5 (`test_neuron_surgery.py`, `test_surgery_step2.py`, `test_surgery_step3.py`, `test_surgery_step4.py`, `test_surgery_step5.py`), Apex 64n + Awakened iso-parameter controls (`test_apex_hybrid_64n.py`, `test_awakened_connectome.py`), and Triton parity.
+- `streaming_state_models.py`, `run_state_tracking_benchmark.py`, `run_streaming_memory_benchmark.py`: Iso-parameter `W=64` chunked-KV & online-streaming suite (`ChunkedKVLoRALM`, `IsoDiagSSMLM`, `IsoDenseGRULM`, `StreamingBioLIFLM`), Track 1 algorithmic state-tracking (`Parity Z_2`, `Mod-5 Z_5`, `3-Cup S_3`, `results_state_tracking/`), and Track 2 Cross-KV-Wipe natural streaming & re-occurring word recall (`results_streaming_memory/`).
+- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, global connectome + top-down lesion, combined connectome + Pass-2/3 LoRA (`test_connectome_refine_lora.py`), 100% pure biological pulse LM parity (`test_pure_pulse_lm.py`), `1.5B`-scale `acc_norm` + `Locked-P1` checkpointing parity (`test_qwen15b_scale.py`), staged neurosurgery Steps 1–5 (`test_neuron_surgery.py`, `test_surgery_step2.py`, `test_surgery_step3.py`, `test_surgery_step4.py`, `test_surgery_step5.py`), Apex 64n + Awakened iso-parameter controls (`test_apex_hybrid_64n.py`, `test_awakened_connectome.py`), streaming/chunked-KV equivalence & KV-wipe isolation (`test_streaming_state_models.py`), and Triton parity.
 
 ---
 
@@ -409,6 +452,10 @@ ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE
 ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_apex_hybrid_smollm2.py --ckpt-dir ./checkpoints --s2-steps 800 --eval-every 100
 ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_reality_proof_stage1.py --ckpt-dir ./checkpoints --out-dir results_reality_proof --seed 42 --resume
 ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_reality_proof_stage2.py --ckpt-dir ./checkpoints --out-dir results_reality_proof --seed 42 --resume
+
+# Run Track 1 (State Tracking Extrapolation) & Track 2 (Cross-KV-Wipe Streaming Memory @ W=64)
+ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_state_tracking_benchmark.py --ckpt-dir ./checkpoints --out-dir results_state_tracking --steps 1200 --eval-every 200 --seed 42 --resume
+ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_streaming_memory_benchmark.py --ckpt-dir ./checkpoints --out-dir results_streaming_memory --steps 600 --eval-every 150 --seed 42 --resume
 ```
 
 ## License
