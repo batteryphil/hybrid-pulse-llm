@@ -19,6 +19,9 @@ Instead of binary `0/1` spikes, each firing neuron emits a **continuous graded n
 | **Combined Connectome + LoRA (`§12`)** | Locked-P1 30L Connectome + `L11–18` Pass-2/3 LoRA (`1.35M`) | **`59.61%`** *(P2)* / **`59.72%`** *(1.13×)* | **`36.3%`** *(P3)* / **`37.7%`** *(1.05×)* | `16.10 / 16.24` | **New all-time record (`+9.72%` over base)**; top-down pulses causally **positive** (`+0.33%` Macro, `+1.0%` ARC-C) |
 | **`Qwen2.5-1.5B` Connectome (`§14`)** | `28L × 16 = 448` nodes (`200,256` synapses, `1.63M` = `0.11%`) | **`69.95%`** *(Core P2)* / **`68.21%`** *(All-7 P2)* | **`59.3%`** *(+12.0%)* | **`14.95`** *(S2 P3: `14.91`)* | **`+12.0%` ARC-C, `+6.2%` OBQA, `+4.0%` unseen BoolQ, `+3.2%` unseen Wino (`S2 P3`), `0%` MMLU loss** |
 | **`Qwen2.5-1.5B` `3×` Connectome (`§14`)** | `28L × 48 = 1,344` nodes (`1.80M` synapses, `6.01M` = `0.39%`, **no LoRA**) | **`70.93%`** *(Core P1)* / **`69.15%`** *(All-7 P1)* | **`63.0%`** *(+15.7%)* | **`14.09`** *(P6: `14.08`)* | **All-time 1.5B record (`+15.7%` ARC-C, `+1.4%` unseen MMLU `60.2%`, `+3.8%` unseen Wino `62.4%`, `39.5%` silence, `4.05 GB` VRAM)** |
+| **Apex Hybrid Brain (`§17`)** | `64n` Direct Connectome + `L11–18` Stateful LoRA (`7.32M`) | **`59.28%`** *(P3 st)* | **`37.7%`** | `20.97` | `OBQA 51.0%`, `LAMB 46.3%`, `BoolQ 59.7%` — *autopsy shows Stage-2 LoRA+stateful LIF drove gains; `w_global` was choked (`bu_rms=0.0044`)* |
+| **Phase A Reality Proof (`§18`)** | **`Local Bio-LIF` (`2.39M`)** vs `Iso-LoRA` (`3.05M`) vs `Dense` (`2.92M`) vs `Awakened Bus` (`2.89M`) | `58.22%` vs `58.50%` | **`39.7%`** *(MMLU `34.7%`)* | `20.92` vs `18.43` | **Proven (`10` tasks / `3,000` items):** `Local Bio-LIF` ties larger `Iso-LoRA` (`All-10: 54.03% vs 54.20%`, `p=0.78`) with **22% fewer params** & **`60.4%` silence**; single-pass cross-layer bus **falsified** (`lesion p=0.04` better) |
+| **Phase B Stage-2 Showdown (`§18`)** | **`Bio-Hybrid` (`3.41M`)** vs `Non-Bio LoRA Loop` (`3.46M`) vs `Iso-LoRA Large r=12` (`3.66M`, `1,700` steps) | `58.22%` vs `59.33%` | `38.7%` vs `38.3%` | `20.82` vs `18.83` | **Honest negative vs equal-step single-pass LoRA:** `Iso-LoRA Large` wins `All-10` (`55.00%` vs `53.73%` Bio P3s, `p=0.025`; vs `53.90%` Non-Bio Loop, `p=0.014`); stateful carry & bridge null (`p=0.87` / `p=0.63`) |
 
 ---
 
@@ -276,6 +279,46 @@ Starting from intact `SmolLM2-135M` (`30` layers, `134.52M` params), we executed
 ![Step 5 Flips, Early-Exit Pareto & Lesion](results_surgery_step5/step5_flips_pareto_and_lesion.png)
 ![Step 5 64-Axon Connectome Anatomy & 100-Loop](results_surgery_step5/step5_connectome_anatomy_and_100loop.png)
 
+### 17. Apex Hybrid Brain (`64n` Connectome + `Locked-P1` `L11–18` LoRA) & Causal Autopsy
+Combining our 5 intact-base winners (`0%`-pruned `SmolLM2-135M`, `64`-node direct biological connectome `5,957,024` params + `3,684,480` E/I synapses, Intact-Teacher KL anchor, balanced CoT+MC training, and `Locked-P1` `L11–18` `r=16` LoRA `1,359,077` params) reached:
+- **Stage 1 (`64n` P1):** `57.78%` Core-6, `57.83%` OOD-2 (`BoolQ 61.0%`), `36.3%` ARC-C, `46.3%` OBQA, `33.3%` unseen `MMLU-300`, `20.97` WikiPPL.
+- **Stage 2 Stateful (`P3`, `carry_state=True`):** **`59.28%` Core-6**, `56.83%` OOD-2, `58.67%` All-8, **`51.0%` OBQA**, **`37.7%` ARC-C**, **`46.3%` LAMBADA**, `100L cos=0.99999`, Adaptive Pareto `60.38% @1.16×` (`netP2=+9 / netP3=+5`).
+- **Causal Autopsy Findings:** Inspecting the trained checkpoints revealed that `softplus(-4.192) × 1/sqrt(1919)` choked `w_global` gradients by `~3,000×` (`bu_drive_rms = 0.0044`, so zeroing all `3.68M` cross-layer synapses changed Core-6 by `0.00%`), and zeroing Stage-2 `loop_gates` kept `59.28%` Core-6 — motivating the strictly controlled Phase A & B Reality Proof in `§18`.
+
+![Apex Hybrid vs History](results_apex_smollm2/apex_benchmarks_vs_history.png)
+![Apex Multi-Pass Flips and Pareto](results_apex_smollm2/apex_flips_and_pareto.png)
+![Apex Lesion and 100-Loop](results_apex_smollm2/apex_connectome_lesion_and_100loop.png)
+
+### 18. Controlled Reality Proof (Phases A & B: Iso-Parameter Controls & Exact McNemar Tests, `3,000` Items)
+Every model below shares the exact same frozen `HuggingFaceTB/SmolLM2-135M` base, KL-distilled data schedule, seed (`42`), leak-free validation selection, and **10-benchmark suite (`3,000` items = Core-6 + OOD BoolQ/Wino + strictly unseen zero-shot `MMLU-300` & `HellaSwag-300`)**:
+
+#### Phase A — 4-Way Single-Pass Iso-Parameter Showdown (`1,100` Steps, Controls Given Strictly `>=` Params)
+| Model | Trainable Params | Core-6 (1,800) | ARC-C | OBQA | Unseen MMLU | Unseen Hella | OOD-4 (1,200) | All-10 (3,000) | Wiki PPL | Tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `Intact Base` | `0` | `50.28%` | `26.7%` | `34.7%` | `30.3%` | `42.7%` | `47.08%` | `49.00%` | `32.15` | `9,783` |
+| **`ctrl_iso_lora` (`r=10`)** | `3,052,800` *(2.27%)* | **`58.50%`** | `37.7%` | `46.0%` | `33.0%` | **`44.0%`** | **`47.75%`** | **`54.20%`** | `19.22` | `5,235` |
+| `ctrl_iso_dense_gelu` (`k=84`) | `2,922,870` *(2.17%)* | `57.78%` | `37.0%` | `44.3%` | `33.0%` | `43.7%` | `47.25%` | `53.57%` | **`18.43`** | **`8,067`** |
+| **`bio_local_lif` (`64n`, no bus)** | **`2,392,350`** *(1.78%)* | `58.22%` | **`39.7%`** | **`46.7%`** | **`34.7%`** | `43.3%` | **`47.75%`** | `54.03%` | `20.92` *(60.4% silent)* | `5,165` |
+| `bio_awakened_connectome` (`+bus`) | `2,885,112` *(2.14%)* | `57.89%` | `37.0%` | `45.7%` | `32.7%` | `43.3%` | `47.33%` | `53.67%` | `21.17` *(`bu_rms=0.2394`)* | `3,809` |
+| *Awakened Lesion: Zero Cross-Layer Bus* | *(2.39M active)* | ***`58.83%`*** | `36.0%` | ***`47.0%`*** | `34.0%` | ***`44.7%`*** | ***`48.17%`*** | ***`54.57%`*** | `22.11` | `5,149` |
+
+#### Phase B — 3-Way Stage-2 Showdown (`1,700` Combined Steps, ~3.41M–3.66M Total Params)
+| Model | Total Params | Core-6 | Unseen-2 | OOD-4 | All-10 (3,000) | Wiki PPL | McNemar vs `B1` (`All-10`) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **`B1: ctrl_iso_lora_large` (`r=12`, 1P)** | `3,663,360` *(2.72%)* | **`59.33%`** | **`39.67%`** | **`48.50%`** | **`55.00%`** | **`18.83`** | — |
+| `B2: ctrl_nonbio_lora_loop` (`P3`) | `3,457,762` *(2.57%)* | `58.17%` | `38.17%` | `47.50%` | `53.90%` | `19.29` | `p = 0.014` *(B1 wins)* |
+| `B3: bio_hybrid_stateful` (`P1` Locked) | `2,392,350` *(1.78%)* | `58.22%` | `39.00%` | `47.75%` | `54.03%` | `20.92` | — |
+| `B3: bio_hybrid_stateful` (`P3` Stateful) | `3,409,539` *(2.53%)* | `58.22%` | `37.33%` | `47.00%` | `53.73%` | `20.82` | `p = 0.025` *(B1 wins)* |
+| `B3: bio_hybrid` (`P3` Stateless / No-Bridge) | `3,409,539` | `58.50%` / `58.44%` | `37.50%` | `46.75%` / `47.08%` | `53.80%` / `53.90%` | `20.82` | `p = 0.87` / `p = 0.63` *(null)* |
+
+- **What Holds Up Under Controls:** Sparse `1.78%` `Local Bio-LIF` (`2.39M`, `60.4%` spike silence) is a legitimate parameter-efficient adapter: it beats `2.17%` Dense GELU (`54.03%` vs `53.57%`), statistically matches `2.27%` all-layer LoRA (`p = 0.78`), and leads `ARC-Challenge` (`39.7%`) and unseen `MMLU` (`34.7%`), while Stage-2 adaptive early exit reaches `55.26% @1.32×` across `2,700` MC items (`+5` OBQA, `+3` ARC-C, `-8` MMLU).
+- **What Failed Strict Falsification:** (1) An explicit cross-layer LIF bus hurt Pass-1 accuracy (`lesion p = 0.04` better when zeroed — the transformer residual stream already carries cross-layer state); (2) splitting `1,700` steps across a Locked-P1 middle-core loop lost significantly to single-pass `Iso-LoRA Large r=12` (`55.00%` vs `53.73%` / `53.90%`, `p <= 0.025`), with stateful membrane carry (`p = 0.87`) and the bio feedback bridge (`p = 0.63`) statistically indistinguishable from zeroing them.
+
+![Phase A 10-Task Reality Proof](results_reality_proof/reality_proof_stage1_10tasks.png)
+![Phase A Causal Lesions](results_reality_proof/reality_proof_causal_lesions.png)
+![Phase B Stage-2 Showdown](results_reality_proof/reality_proof_stage2_showdown.png)
+![Phase B Causal Mechanisms & Frontier](results_reality_proof/reality_proof_stage2_mechanisms.png)
+
 ---
 
 ## Repository Layout
@@ -296,7 +339,8 @@ Starting from intact `SmolLM2-135M` (`30` layers, `134.52M` params), we executed
 - `hybrid_llm.py`: Hook-based `HybridPulseLLM` supporting interleaved (`[7, 15, 23]`), parallel stream (`256n`), all-to-all neurons, all-layer hub (`30 → 1`), and mixed pulse+MLP grafting.
 - `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`, `run_reasoning_loop_benchmark.py`, `run_global_connectome_benchmark.py`, `run_combined_connectome_lora_benchmark.py`, `run_pure_pulse_lm_benchmark.py`, `run_qwen15b_scale_benchmark.py`, `run_step1_lazy_pruning.py`, `run_step2_replace_neurons.py`, `run_step3_connect_all.py`, `run_step4_midloop.py`, `run_step5_expand_both.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
 - `neuron_surgery.py`, `surgery_step2_replace.py`, `surgery_step3_connectome.py`, `surgery_step4_midloop.py`, `surgery_step5_expand.py`: Staged neurosurgery pipeline (physical SwiGLU lazy-neuron pruning, isolated bio+random replacement, 30-layer all-to-all cortical bus connectome, zero-LoRA `L11–18` middle-core looping, and iso-width `+30%` Pruned-vs-Intact expansion).
-- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, global connectome + top-down lesion, combined connectome + Pass-2/3 LoRA (`test_connectome_refine_lora.py`), 100% pure biological pulse LM parity (`test_pure_pulse_lm.py`), `1.5B`-scale `acc_norm` + `Locked-P1` checkpointing parity (`test_qwen15b_scale.py`), staged neurosurgery Steps 1–5 (`test_neuron_surgery.py`, `test_surgery_step2.py`, `test_surgery_step3.py`, `test_surgery_step4.py`, `test_surgery_step5.py`), and Triton parity.
+- `awakened_connectome.py`, `run_apex_hybrid_smollm2.py`, `run_reality_proof_stage1.py`, `run_reality_proof_stage2.py`: Apex Hybrid Brain (`64n` Connectome + `L11–18` Locked-P1 LoRA) and the controlled iso-parameter reality proof (`IsoLoRALM`, `IsoDenseAdapterLM`, `AwakenedConnectomePulseLLM`, `AwakenedMidLoopLoRALLM`, `LoRAMidLoopControlLM`) with 10-benchmark (`3,000`-item) McNemar & causal lesion harnesses (`results_apex_smollm2/`, `results_reality_proof/`).
+- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, global connectome + top-down lesion, combined connectome + Pass-2/3 LoRA (`test_connectome_refine_lora.py`), 100% pure biological pulse LM parity (`test_pure_pulse_lm.py`), `1.5B`-scale `acc_norm` + `Locked-P1` checkpointing parity (`test_qwen15b_scale.py`), staged neurosurgery Steps 1–5 (`test_neuron_surgery.py`, `test_surgery_step2.py`, `test_surgery_step3.py`, `test_surgery_step4.py`, `test_surgery_step5.py`), Apex 64n + Awakened iso-parameter controls (`test_apex_hybrid_64n.py`, `test_awakened_connectome.py`), and Triton parity.
 
 ---
 
@@ -360,6 +404,11 @@ ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE
 ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_step3_connect_all.py --ckpt-dir ./checkpoints --out-dir results_surgery_step3 --steps 1000
 ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_step4_midloop.py --ckpt-dir ./checkpoints --out-dir results_surgery_step4 --steps 800
 ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_step5_expand_both.py --ckpt-dir ./checkpoints --out-dir results_surgery_step5 --stage-a-steps 800 --stage-b-steps 1000 --eval-every 200
+
+# Run Apex Hybrid (64n Connectome + L11..18 LoRA) & Controlled Reality Proof (Phases A & B)
+ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_apex_hybrid_smollm2.py --ckpt-dir ./checkpoints --s2-steps 800 --eval-every 100
+ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_reality_proof_stage1.py --ckpt-dir ./checkpoints --out-dir results_reality_proof --seed 42 --resume
+ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_reality_proof_stage2.py --ckpt-dir ./checkpoints --out-dir results_reality_proof --seed 42 --resume
 ```
 
 ## License

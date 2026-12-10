@@ -1,0 +1,856 @@
+{
+  "model_id": "HuggingFaceTB/SmolLM2-135M",
+  "gpu_name": "AMD Radeon RX 9060 XT",
+  "seed": 42,
+  "s1a_steps": 100,
+  "s1b_steps": 1000,
+  "models": {
+    "intact_base": {
+      "scores": {
+        "sciq": 0.7266666666666667,
+        "arc_easy": 0.5533333333333333,
+        "arc_challenge": 0.26666666666666666,
+        "openbookqa": 0.3466666666666667,
+        "piqa": 0.6833333333333333,
+        "lambada": 0.44,
+        "boolq": 0.6166666666666667,
+        "winogrande": 0.5366666666666666,
+        "mmlu_300": 0.30333333333333334,
+        "hellaswag_300": 0.4266666666666667
+      },
+      "macro_6_avg": 0.5027777777777778,
+      "ood2_avg": 0.5766666666666667,
+      "unseen2_avg": 0.365,
+      "ood4_avg": 0.4708333333333333,
+      "overall_8_avg": 0.52125,
+      "overall_10_avg": 0.49000000000000005,
+      "wiki_ppl": 32.148109072398036,
+      "lambada_ppl": 8.120338314743114,
+      "tok_per_sec": 9782.664689813751,
+      "pulse_stats": {},
+      "samples": [
+        {
+          "prompt": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.",
+          "text": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.\n\nThe reason ice floats is because the molecules in the liquid water are less dense than the molecules in the ice.\n\nThe reason ice floats is because the molecules in the liquid water are less"
+        },
+        {
+          "prompt": "Question: Why does ice float on water? Answer:",
+          "text": "Question: Why does ice float on water? Answer: Ice floats because it is denser than water.\n\nQ: Why does ice float on water? Answer: Ice floats because it is denser than water.\n\nQ: Why does ice float on"
+        },
+        {
+          "prompt": "In a biological neural network, synapses",
+          "text": "In a biological neural network, synapses are the points where two neurons connect. The more connections between neurons, the more information can be processed.\n\nThe more connections between neurons, the more information can be processed.\n\nThe more"
+        }
+      ],
+      "trainable_params": 0,
+      "total_params": 134515008,
+      "best_step": 0,
+      "train_time_sec": 0.0
+    },
+    "ctrl_iso_lora": {
+      "scores": {
+        "sciq": 0.8266666666666667,
+        "arc_easy": 0.7066666666666667,
+        "arc_challenge": 0.37666666666666665,
+        "openbookqa": 0.46,
+        "piqa": 0.69,
+        "lambada": 0.45,
+        "boolq": 0.5933333333333334,
+        "winogrande": 0.5466666666666666,
+        "mmlu_300": 0.33,
+        "hellaswag_300": 0.44
+      },
+      "macro_6_avg": 0.5850000000000001,
+      "ood2_avg": 0.5700000000000001,
+      "unseen2_avg": 0.385,
+      "ood4_avg": 0.47750000000000004,
+      "overall_8_avg": 0.58125,
+      "overall_10_avg": 0.542,
+      "wiki_ppl": 19.215476916336748,
+      "lambada_ppl": 7.898951181485129,
+      "tok_per_sec": 5235.115300941114,
+      "pulse_stats": {},
+      "samples": [
+        {
+          "prompt": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.",
+          "text": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.\n\nThe reason ice floats is that the molecules are arranged in a way that makes it easier for them to move.\n\n#### 2.2.2 Why does ice float?\n\n"
+        },
+        {
+          "prompt": "Question: Why does ice float on water? Answer:",
+          "text": "Question: Why does ice float on water? Answer: it has a lower density than liquid water.\n\nSolution: The density of liquid water is lower than that of ice, so it floats on top of it.\n\n#### 10."
+        },
+        {
+          "prompt": "In a biological neural network, synapses",
+          "text": "In a biological neural network, synapses are the connections between neurons. Synapses are the junctions between neurons that allow the transmission of electrical and chemical signals. Synapses are responsible for transmitting information between neurons.\n\nSynapses are composed of"
+        }
+      ],
+      "trainable_params": 3052800,
+      "total_params": 137567808,
+      "pct_of_base": 2.2694865393755914,
+      "best_step": 1000,
+      "train_time_sec": 895.2273952960968,
+      "peak_vram_mb": 3187.478515625,
+      "ckpt_filename": "ctrl_iso_lora_s42.pt",
+      "curve": [
+        {
+          "step": 0,
+          "p1": 0.4111111111111111,
+          "val_wiki_ppl": 15.203877053398612
+        },
+        {
+          "step": 200,
+          "p1": 0.4666666666666667,
+          "val_wiki_ppl": 15.558848346600083
+        },
+        {
+          "step": 400,
+          "p1": 0.4666666666666667,
+          "val_wiki_ppl": 15.632589716704961
+        },
+        {
+          "step": 600,
+          "p1": 0.4777777777777778,
+          "val_wiki_ppl": 15.556530070257386
+        },
+        {
+          "step": 800,
+          "p1": 0.49444444444444446,
+          "val_wiki_ppl": 15.518461538325278
+        },
+        {
+          "step": 1000,
+          "p1": 0.5055555555555555,
+          "val_wiki_ppl": 15.436618267635577
+        }
+      ]
+    },
+    "ctrl_iso_dense_gelu": {
+      "scores": {
+        "sciq": 0.8266666666666667,
+        "arc_easy": 0.6966666666666667,
+        "arc_challenge": 0.37,
+        "openbookqa": 0.44333333333333336,
+        "piqa": 0.68,
+        "lambada": 0.45,
+        "boolq": 0.5833333333333334,
+        "winogrande": 0.54,
+        "mmlu_300": 0.33,
+        "hellaswag_300": 0.43666666666666665
+      },
+      "macro_6_avg": 0.5777777777777778,
+      "ood2_avg": 0.5616666666666668,
+      "unseen2_avg": 0.3833333333333333,
+      "ood4_avg": 0.47250000000000003,
+      "overall_8_avg": 0.5737500000000001,
+      "overall_10_avg": 0.5356666666666667,
+      "wiki_ppl": 18.432469020717118,
+      "lambada_ppl": 7.768371067298363,
+      "tok_per_sec": 8066.81233959743,
+      "pulse_stats": {
+        "rel_delta_norm": 0.008732689701719209,
+        "sparsity": 0.0,
+        "fire_rate": 1.0,
+        "bu_drive_rms": 0.0,
+        "td_drive_rms": 0.0
+      },
+      "samples": [
+        {
+          "prompt": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.",
+          "text": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.\n\nThe density of liquid water is less than that of ice.\n\nThe density of liquid water is less than that of ice because liquid water molecules are less dense than liquid water molecules.\n"
+        },
+        {
+          "prompt": "Question: Why does ice float on water? Answer:",
+          "text": "Question: Why does ice float on water? Answer: It has a lower density than liquid water.\n\nSolution: Ice floats because its molecules are less dense than liquid water.\n\n#### 12.2: Density\n\nThe density of"
+        },
+        {
+          "prompt": "In a biological neural network, synapses",
+          "text": "In a biological neural network, synapses are the points where two neurons connect. The strength of a synapse is determined by the strength of the synapse, the strength of the synapse, and the strength of the membrane potential.\n"
+        }
+      ],
+      "trainable_params": 2922870,
+      "total_params": 137437878,
+      "pct_of_base": 2.1728950869184795,
+      "best_step": 1000,
+      "train_time_sec": 566.6697342395782,
+      "peak_vram_mb": 3007.1337890625,
+      "ckpt_filename": "ctrl_iso_dense_gelu_s42.pt",
+      "curve": [
+        {
+          "step": 0,
+          "p1": 0.4111111111111111,
+          "val_wiki_ppl": 14.467911167381338
+        },
+        {
+          "step": 200,
+          "p1": 0.43333333333333335,
+          "val_wiki_ppl": 15.598549957430333
+        },
+        {
+          "step": 400,
+          "p1": 0.4888888888888889,
+          "val_wiki_ppl": 15.388053126388215
+        },
+        {
+          "step": 600,
+          "p1": 0.46111111111111114,
+          "val_wiki_ppl": 15.203800930967134
+        },
+        {
+          "step": 800,
+          "p1": 0.4722222222222222,
+          "val_wiki_ppl": 15.153612460598191
+        },
+        {
+          "step": 1000,
+          "p1": 0.4888888888888889,
+          "val_wiki_ppl": 15.05252252201189
+        }
+      ]
+    },
+    "bio_local_lif": {
+      "scores": {
+        "sciq": 0.81,
+        "arc_easy": 0.6866666666666666,
+        "arc_challenge": 0.39666666666666667,
+        "openbookqa": 0.4666666666666667,
+        "piqa": 0.6833333333333333,
+        "lambada": 0.45,
+        "boolq": 0.5866666666666667,
+        "winogrande": 0.5433333333333333,
+        "mmlu_300": 0.3466666666666667,
+        "hellaswag_300": 0.43333333333333335
+      },
+      "macro_6_avg": 0.5822222222222222,
+      "ood2_avg": 0.565,
+      "unseen2_avg": 0.39,
+      "ood4_avg": 0.4775,
+      "overall_8_avg": 0.5779166666666666,
+      "overall_10_avg": 0.5403333333333333,
+      "wiki_ppl": 20.92003827923741,
+      "lambada_ppl": 7.9824330451042576,
+      "tok_per_sec": 5165.151955567471,
+      "pulse_stats": {
+        "fire_rate": 0.39598655700683594,
+        "pos_fire_rate": 0.17277450561523439,
+        "neg_fire_rate": 0.22321205139160155,
+        "e_fire_rate": 0.397173406680425,
+        "i_fire_rate": 0.3913305203119914,
+        "sparsity": 0.6040134429931641,
+        "rel_delta_norm": 0.009241154427096868,
+        "bu_drive_rms": 0.0,
+        "td_drive_rms": 0.0,
+        "ei_sign_norm": 1.040624976158142
+      },
+      "samples": [
+        {
+          "prompt": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.",
+          "text": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.\n\nThe density of liquid water is about 1.0000 grams per cubic centimeter. This is about 1/1800 of the density of water molecules.\n\n"
+        },
+        {
+          "prompt": "Question: Why does ice float on water? Answer:",
+          "text": "Question: Why does ice float on water? Answer: It has a lower density than water.\n\nAnswer: Density.\n\nQuestion: Why does ice float on water? Answer: It has a lower density than water.\n\nQuestion: Why"
+        },
+        {
+          "prompt": "In a biological neural network, synapses",
+          "text": "In a biological neural network, synapses are the points where two neurons connect. Synapses are the points where two neurons send signals.\n\nSynapses are the points where two neurons receive signals.\n\nSynapses are the points where"
+        }
+      ],
+      "trainable_params": 2392350,
+      "total_params": 136907358,
+      "pct_of_base": 1.7785004332007324,
+      "best_step": 1000,
+      "train_time_sec": 867.7783932685852,
+      "peak_vram_mb": 3029.7958984375,
+      "ckpt_filename": "bio_local_lif_s42.pt",
+      "curve": [
+        {
+          "step": 0,
+          "p1": 0.42777777777777776,
+          "val_wiki_ppl": 15.997047818603257
+        },
+        {
+          "step": 200,
+          "p1": 0.46111111111111114,
+          "val_wiki_ppl": 17.44422537571512
+        },
+        {
+          "step": 400,
+          "p1": 0.5111111111111111,
+          "val_wiki_ppl": 17.10005440379276
+        },
+        {
+          "step": 600,
+          "p1": 0.4777777777777778,
+          "val_wiki_ppl": 16.96787879247872
+        },
+        {
+          "step": 800,
+          "p1": 0.5,
+          "val_wiki_ppl": 16.83585177502262
+        },
+        {
+          "step": 1000,
+          "p1": 0.5333333333333333,
+          "val_wiki_ppl": 16.6178750407901
+        }
+      ]
+    },
+    "bio_awakened_connectome": {
+      "scores": {
+        "sciq": 0.8133333333333334,
+        "arc_easy": 0.69,
+        "arc_challenge": 0.37,
+        "openbookqa": 0.45666666666666667,
+        "piqa": 0.6833333333333333,
+        "lambada": 0.46,
+        "boolq": 0.6,
+        "winogrande": 0.5333333333333333,
+        "mmlu_300": 0.32666666666666666,
+        "hellaswag_300": 0.43333333333333335
+      },
+      "macro_6_avg": 0.5788888888888889,
+      "ood2_avg": 0.5666666666666667,
+      "unseen2_avg": 0.38,
+      "ood4_avg": 0.47333333333333333,
+      "overall_8_avg": 0.5758333333333333,
+      "overall_10_avg": 0.5366666666666667,
+      "wiki_ppl": 21.170365515167486,
+      "lambada_ppl": 7.944037118957344,
+      "tok_per_sec": 3808.5070798189436,
+      "pulse_stats": {
+        "fire_rate": 0.452337392171224,
+        "pos_fire_rate": 0.20040206909179686,
+        "neg_fire_rate": 0.25193532307942706,
+        "e_fire_rate": 0.45124992181857426,
+        "i_fire_rate": 0.45660370935996375,
+        "sparsity": 0.5476626078287761,
+        "rel_delta_norm": 0.009211806258341919,
+        "bu_drive_rms": 0.23939569865663846,
+        "td_drive_rms": 0.0,
+        "ei_sign_norm": 1.040624976158142
+      },
+      "samples": [
+        {
+          "prompt": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.",
+          "text": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.\n\nThe hexagonal structure of ice is also responsible for its insulating properties. Ice conducts heat efficiently, and it traps heat well.\n\nIce also helps regulate temperature. When temperatures drop below freezing,"
+        },
+        {
+          "prompt": "Question: Why does ice float on water? Answer:",
+          "text": "Question: Why does ice float on water? Answer: It has a lower density than liquid water.\n\nAnswer: It has less volume.\n\nAnswer: It has less capacity to hold molecules.\n\nAnswer: It has less capacity to retain"
+        },
+        {
+          "prompt": "In a biological neural network, synapses",
+          "text": "In a biological neural network, synapses are the points where the neurons connect. They are the points where the electrical signals from the neurons are converted into chemical signals.\n\nThe synapses are the points where the chemical signals from the neurons are"
+        }
+      ],
+      "trainable_params": 2885112,
+      "total_params": 137400120,
+      "pct_of_base": 2.1448253565877198,
+      "best_step": 800,
+      "train_time_sec": 1166.016283750534,
+      "peak_vram_mb": 3070.98779296875,
+      "ckpt_filename": "bio_awakened_connectome_s42.pt",
+      "curve": [
+        {
+          "step": 0,
+          "p1": 0.45555555555555555,
+          "val_wiki_ppl": 16.071137870370602
+        },
+        {
+          "step": 200,
+          "p1": 0.4388888888888889,
+          "val_wiki_ppl": 17.412703508150077
+        },
+        {
+          "step": 400,
+          "p1": 0.46111111111111114,
+          "val_wiki_ppl": 17.335813406923773
+        },
+        {
+          "step": 600,
+          "p1": 0.46111111111111114,
+          "val_wiki_ppl": 17.113570823692847
+        },
+        {
+          "step": 800,
+          "p1": 0.5055555555555555,
+          "val_wiki_ppl": 16.948253499727844
+        },
+        {
+          "step": 1000,
+          "p1": 0.49444444444444446,
+          "val_wiki_ppl": 16.62974748125121
+        }
+      ]
+    }
+  },
+  "causal_lesions": {
+    "intact_p1": {
+      "scores": {
+        "sciq": 0.8133333333333334,
+        "arc_easy": 0.69,
+        "arc_challenge": 0.37,
+        "openbookqa": 0.45666666666666667,
+        "piqa": 0.6833333333333333,
+        "lambada": 0.46,
+        "boolq": 0.6,
+        "winogrande": 0.5333333333333333,
+        "mmlu_300": 0.32666666666666666,
+        "hellaswag_300": 0.43333333333333335
+      },
+      "macro_6_avg": 0.5788888888888889,
+      "ood2_avg": 0.5666666666666667,
+      "unseen2_avg": 0.38,
+      "ood4_avg": 0.47333333333333333,
+      "overall_8_avg": 0.5758333333333333,
+      "overall_10_avg": 0.5366666666666667,
+      "wiki_ppl": 21.170365515167486,
+      "lambada_ppl": 7.944037118957344,
+      "tok_per_sec": 3808.5070798189436,
+      "pulse_stats": {
+        "fire_rate": 0.452337392171224,
+        "pos_fire_rate": 0.20040206909179686,
+        "neg_fire_rate": 0.25193532307942706,
+        "e_fire_rate": 0.45124992181857426,
+        "i_fire_rate": 0.45660370935996375,
+        "sparsity": 0.5476626078287761,
+        "rel_delta_norm": 0.009211806258341919,
+        "bu_drive_rms": 0.23939569865663846,
+        "td_drive_rms": 0.0,
+        "ei_sign_norm": 1.040624976158142
+      },
+      "samples": [
+        {
+          "prompt": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.",
+          "text": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.\n\nThe hexagonal structure of ice is also responsible for its insulating properties. Ice conducts heat efficiently, and it traps heat well.\n\nIce also helps regulate temperature. When temperatures drop below freezing,"
+        },
+        {
+          "prompt": "Question: Why does ice float on water? Answer:",
+          "text": "Question: Why does ice float on water? Answer: It has a lower density than liquid water.\n\nAnswer: It has less volume.\n\nAnswer: It has less capacity to hold molecules.\n\nAnswer: It has less capacity to retain"
+        },
+        {
+          "prompt": "In a biological neural network, synapses",
+          "text": "In a biological neural network, synapses are the points where the neurons connect. They are the points where the electrical signals from the neurons are converted into chemical signals.\n\nThe synapses are the points where the chemical signals from the neurons are"
+        }
+      ]
+    },
+    "lesion_no_bus": {
+      "scores": {
+        "sciq": 0.82,
+        "arc_easy": 0.7,
+        "arc_challenge": 0.36,
+        "openbookqa": 0.47,
+        "piqa": 0.6833333333333333,
+        "lambada": 0.49666666666666665,
+        "boolq": 0.6033333333333334,
+        "winogrande": 0.5366666666666666,
+        "mmlu_300": 0.34,
+        "hellaswag_300": 0.44666666666666666
+      },
+      "macro_6_avg": 0.5883333333333333,
+      "ood2_avg": 0.5700000000000001,
+      "unseen2_avg": 0.3933333333333333,
+      "ood4_avg": 0.4816666666666667,
+      "overall_8_avg": 0.58375,
+      "overall_10_avg": 0.5456666666666666,
+      "wiki_ppl": 22.10630112435252,
+      "lambada_ppl": 7.254242023253367,
+      "tok_per_sec": 5148.711196237786,
+      "pulse_stats": {
+        "fire_rate": 0.4136727650960286,
+        "pos_fire_rate": 0.1834051767985026,
+        "neg_fire_rate": 0.23026758829752605,
+        "e_fire_rate": 0.41230310797691344,
+        "i_fire_rate": 0.41904611413677534,
+        "sparsity": 0.5863272349039713,
+        "rel_delta_norm": 0.009008518388145603,
+        "bu_drive_rms": 0.0,
+        "td_drive_rms": 0.0,
+        "ei_sign_norm": 1.040624976158142
+      },
+      "samples": []
+    },
+    "lesion_no_rec": {
+      "scores": {
+        "sciq": 0.82,
+        "arc_easy": 0.6966666666666667,
+        "arc_challenge": 0.36666666666666664,
+        "openbookqa": 0.4633333333333333,
+        "piqa": 0.69,
+        "lambada": 0.44333333333333336,
+        "boolq": 0.6033333333333334,
+        "winogrande": 0.5233333333333333,
+        "mmlu_300": 0.33,
+        "hellaswag_300": 0.44333333333333336
+      },
+      "macro_6_avg": 0.58,
+      "ood2_avg": 0.5633333333333334,
+      "unseen2_avg": 0.3866666666666667,
+      "ood4_avg": 0.47500000000000003,
+      "overall_8_avg": 0.5758333333333333,
+      "overall_10_avg": 0.538,
+      "wiki_ppl": 21.146807235137217,
+      "lambada_ppl": 7.941937373628627,
+      "tok_per_sec": 4193.9873783031,
+      "pulse_stats": {
+        "fire_rate": 0.4327006022135417,
+        "pos_fire_rate": 0.2036553700764974,
+        "neg_fire_rate": 0.22904523213704428,
+        "e_fire_rate": 0.43103459626436236,
+        "i_fire_rate": 0.4392365435759226,
+        "sparsity": 0.5672993977864583,
+        "rel_delta_norm": 0.008603938056815726,
+        "bu_drive_rms": 0.23656024013956387,
+        "td_drive_rms": 0.0,
+        "ei_sign_norm": 1.040624976158142
+      },
+      "samples": []
+    },
+    "intact_p2": {
+      "scores": {
+        "sciq": 0.8033333333333333,
+        "arc_easy": 0.6833333333333333,
+        "arc_challenge": 0.37,
+        "openbookqa": 0.4533333333333333,
+        "piqa": 0.6866666666666666,
+        "lambada": 0.45,
+        "boolq": 0.6066666666666667,
+        "winogrande": 0.54,
+        "mmlu_300": 0.33666666666666667,
+        "hellaswag_300": 0.43666666666666665
+      },
+      "macro_6_avg": 0.5744444444444444,
+      "ood2_avg": 0.5733333333333334,
+      "unseen2_avg": 0.38666666666666666,
+      "ood4_avg": 0.48,
+      "overall_8_avg": 0.5741666666666667,
+      "overall_10_avg": 0.5366666666666667,
+      "wiki_ppl": 21.255882509939454,
+      "lambada_ppl": 7.907993075342289,
+      "tok_per_sec": 1898.9845311074066,
+      "pulse_stats": {
+        "fire_rate": 0.47845789591471355,
+        "pos_fire_rate": 0.2153961181640625,
+        "neg_fire_rate": 0.26306177775065104,
+        "e_fire_rate": 0.4762480070193609,
+        "i_fire_rate": 0.48712754597266517,
+        "sparsity": 0.5215421040852865,
+        "rel_delta_norm": 0.009431135562287333,
+        "bu_drive_rms": 0.240503570685784,
+        "td_drive_rms": 0.14387184691925844,
+        "ei_sign_norm": 1.040624976158142
+      },
+      "samples": []
+    },
+    "lesion_p2_no_td": {
+      "scores": {
+        "sciq": 0.82,
+        "arc_easy": 0.6766666666666666,
+        "arc_challenge": 0.37,
+        "openbookqa": 0.4533333333333333,
+        "piqa": 0.69,
+        "lambada": 0.45,
+        "boolq": 0.6133333333333333,
+        "winogrande": 0.53,
+        "mmlu_300": 0.34,
+        "hellaswag_300": 0.44
+      },
+      "macro_6_avg": 0.5766666666666667,
+      "ood2_avg": 0.5716666666666667,
+      "unseen2_avg": 0.39,
+      "ood4_avg": 0.48083333333333333,
+      "overall_8_avg": 0.5754166666666667,
+      "overall_10_avg": 0.5383333333333333,
+      "wiki_ppl": 21.248001012787384,
+      "lambada_ppl": 7.922431973895123,
+      "tok_per_sec": 2086.2972379651974,
+      "pulse_stats": {
+        "fire_rate": 0.4524822235107422,
+        "pos_fire_rate": 0.19978421529134113,
+        "neg_fire_rate": 0.252698008219401,
+        "e_fire_rate": 0.45140997022390367,
+        "i_fire_rate": 0.4566888446609179,
+        "sparsity": 0.5475177764892578,
+        "rel_delta_norm": 0.009173663475667126,
+        "bu_drive_rms": 0.23948794305324556,
+        "td_drive_rms": 0.0,
+        "ei_sign_norm": 1.040624976158142
+      },
+      "samples": []
+    }
+  },
+  "mcnemar": {
+    "awakened_vs_base": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 231,
+        "n10_a_better": 94,
+        "n_disc": 325,
+        "net_gain": 137,
+        "p_value": 1.8653910778246707e-14
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 34,
+        "n10_a_better": 25,
+        "n_disc": 59,
+        "net_gain": 9,
+        "p_value": 0.2975952082844262
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 78,
+        "n10_a_better": 75,
+        "n_disc": 153,
+        "net_gain": 3,
+        "p_value": 0.8716178400407886
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 309,
+        "n10_a_better": 169,
+        "n_disc": 478,
+        "net_gain": 140,
+        "p_value": 1.5255430719891346e-10
+      }
+    },
+    "awakened_vs_iso_lora": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 77,
+        "n10_a_better": 88,
+        "n_disc": 165,
+        "net_gain": -11,
+        "p_value": 0.43636822805368974
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 20,
+        "n10_a_better": 23,
+        "n_disc": 43,
+        "net_gain": -3,
+        "p_value": 0.7607916425613465
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 46,
+        "n10_a_better": 51,
+        "n_disc": 97,
+        "net_gain": -5,
+        "p_value": 0.6848587772144241
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 123,
+        "n10_a_better": 139,
+        "n_disc": 262,
+        "net_gain": -16,
+        "p_value": 0.3541031255000363
+      }
+    },
+    "awakened_vs_iso_dense": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 75,
+        "n10_a_better": 73,
+        "n_disc": 148,
+        "net_gain": 2,
+        "p_value": 0.9345249854171442
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 23,
+        "n10_a_better": 25,
+        "n_disc": 48,
+        "net_gain": -2,
+        "p_value": 0.8854334972865123
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 46,
+        "n10_a_better": 45,
+        "n_disc": 91,
+        "net_gain": 1,
+        "p_value": 1.0
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 121,
+        "n10_a_better": 118,
+        "n_disc": 239,
+        "net_gain": 3,
+        "p_value": 0.8971007883412204
+      }
+    },
+    "awakened_vs_local_bio": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 56,
+        "n10_a_better": 62,
+        "n_disc": 118,
+        "net_gain": -6,
+        "p_value": 0.6454967635578004
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 18,
+        "n10_a_better": 24,
+        "n_disc": 42,
+        "net_gain": -6,
+        "p_value": 0.4407990673425942
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 34,
+        "n10_a_better": 39,
+        "n_disc": 73,
+        "net_gain": -5,
+        "p_value": 0.6399729317539786
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 90,
+        "n10_a_better": 101,
+        "n_disc": 191,
+        "net_gain": -11,
+        "p_value": 0.469420782474804
+      }
+    },
+    "local_bio_vs_iso_lora": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 55,
+        "n10_a_better": 60,
+        "n_disc": 115,
+        "net_gain": -5,
+        "p_value": 0.7093227303228185
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 19,
+        "n10_a_better": 16,
+        "n_disc": 35,
+        "net_gain": 3,
+        "p_value": 0.7358788008568817
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 42,
+        "n10_a_better": 42,
+        "n_disc": 84,
+        "net_gain": 0,
+        "p_value": 1.0
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 97,
+        "n10_a_better": 102,
+        "n_disc": 199,
+        "net_gain": -5,
+        "p_value": 0.7768377068940505
+      }
+    },
+    "iso_dense_vs_iso_lora": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 38,
+        "n10_a_better": 51,
+        "n_disc": 89,
+        "net_gain": -13,
+        "p_value": 0.20311681873649592
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 13,
+        "n10_a_better": 14,
+        "n_disc": 27,
+        "net_gain": -1,
+        "p_value": 1.0
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 32,
+        "n10_a_better": 38,
+        "n_disc": 70,
+        "net_gain": -6,
+        "p_value": 0.5504125118224675
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 70,
+        "n10_a_better": 89,
+        "n_disc": 159,
+        "net_gain": -19,
+        "p_value": 0.15321494676012923
+      }
+    },
+    "awakened_intact_vs_no_bus": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 22,
+        "n10_a_better": 39,
+        "n_disc": 61,
+        "net_gain": -17,
+        "p_value": 0.03961701489850007
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 8,
+        "n10_a_better": 16,
+        "n_disc": 24,
+        "net_gain": -8,
+        "p_value": 0.15158963203430204
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 14,
+        "n10_a_better": 24,
+        "n_disc": 38,
+        "net_gain": -10,
+        "p_value": 0.1433066542958834
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 36,
+        "n10_a_better": 63,
+        "n_disc": 99,
+        "net_gain": -27,
+        "p_value": 0.008633586943417952
+      }
+    },
+    "awakened_intact_vs_no_rec": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 17,
+        "n10_a_better": 19,
+        "n_disc": 36,
+        "net_gain": -2,
+        "p_value": 0.8679394004284389
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 7,
+        "n10_a_better": 11,
+        "n_disc": 18,
+        "net_gain": -4,
+        "p_value": 0.48068237304687456
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 15,
+        "n10_a_better": 17,
+        "n_disc": 32,
+        "net_gain": -2,
+        "p_value": 0.8600500659085737
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 32,
+        "n10_a_better": 36,
+        "n_disc": 68,
+        "net_gain": -4,
+        "p_value": 0.7163007601543574
+      }
+    }
+  }
+}

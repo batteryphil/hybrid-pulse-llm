@@ -1,0 +1,1308 @@
+{
+  "model_id": "HuggingFaceTB/SmolLM2-135M",
+  "gpu_name": "AMD Radeon RX 9060 XT",
+  "seed": 42,
+  "s1a_steps": 100,
+  "s1b_steps": 1000,
+  "s2_steps": 600,
+  "references": {
+    "intact_base": {
+      "scores": {
+        "sciq": 0.7266666666666667,
+        "arc_easy": 0.5533333333333333,
+        "arc_challenge": 0.26666666666666666,
+        "openbookqa": 0.3466666666666667,
+        "piqa": 0.6833333333333333,
+        "lambada": 0.44,
+        "boolq": 0.6166666666666667,
+        "winogrande": 0.5366666666666666,
+        "mmlu_300": 0.30333333333333334,
+        "hellaswag_300": 0.4266666666666667
+      },
+      "macro_6_avg": 0.5027777777777778,
+      "ood2_avg": 0.5766666666666667,
+      "unseen2_avg": 0.365,
+      "ood4_avg": 0.4708333333333333,
+      "overall_8_avg": 0.52125,
+      "overall_10_avg": 0.49000000000000005,
+      "wiki_ppl": 32.148109072398036,
+      "lambada_ppl": 8.120338314743114,
+      "tok_per_sec": 9715.799854815763,
+      "pulse_stats": {},
+      "samples": []
+    }
+  },
+  "b1_iso_lora_large": {
+    "trainable_params": 3663360,
+    "best_step": 1600,
+    "train_time_sec": 1393.594733953476,
+    "peak_vram_mb": 3198.69921875,
+    "ckpt_filename": "ctrl_iso_lora_large_r12_s42.pt",
+    "curve": [
+      {
+        "step": 0,
+        "p1": 0.4166666666666667,
+        "val_wiki_ppl": 15.208695291216833
+      },
+      {
+        "step": 200,
+        "p1": 0.4722222222222222,
+        "val_wiki_ppl": 15.661508910867422
+      },
+      {
+        "step": 400,
+        "p1": 0.48333333333333334,
+        "val_wiki_ppl": 15.569036163681472
+      },
+      {
+        "step": 600,
+        "p1": 0.48333333333333334,
+        "val_wiki_ppl": 15.540837937831446
+      },
+      {
+        "step": 800,
+        "p1": 0.5,
+        "val_wiki_ppl": 15.401306859551333
+      },
+      {
+        "step": 1000,
+        "p1": 0.5166666666666667,
+        "val_wiki_ppl": 15.263861891454408
+      },
+      {
+        "step": 1200,
+        "p1": 0.5222222222222223,
+        "val_wiki_ppl": 15.204797802515872
+      },
+      {
+        "step": 1400,
+        "p1": 0.5166666666666667,
+        "val_wiki_ppl": 15.23706280778691
+      },
+      {
+        "step": 1600,
+        "p1": 0.5333333333333333,
+        "val_wiki_ppl": 15.165342674237973
+      }
+    ],
+    "eval": {
+      "scores": {
+        "sciq": 0.8333333333333334,
+        "arc_easy": 0.71,
+        "arc_challenge": 0.38333333333333336,
+        "openbookqa": 0.5033333333333333,
+        "piqa": 0.69,
+        "lambada": 0.44,
+        "boolq": 0.6,
+        "winogrande": 0.5466666666666666,
+        "mmlu_300": 0.34,
+        "hellaswag_300": 0.4533333333333333
+      },
+      "macro_6_avg": 0.5933333333333334,
+      "ood2_avg": 0.5733333333333333,
+      "unseen2_avg": 0.39666666666666667,
+      "ood4_avg": 0.485,
+      "overall_8_avg": 0.5883333333333334,
+      "overall_10_avg": 0.55,
+      "wiki_ppl": 18.83446275205838,
+      "lambada_ppl": 8.151204999420695,
+      "tok_per_sec": 5149.3090429985905,
+      "pulse_stats": {},
+      "samples": [
+        {
+          "prompt": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.",
+          "text": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.\n\nThe reason that ice floats is that the molecules are arranged in a way that makes it easier for them to slide past one another.\n\n#### 2.2.2 Why does ice"
+        },
+        {
+          "prompt": "Question: Why does ice float on water? Answer:",
+          "text": "Question: Why does ice float on water? Answer: density.\n\nSolution: Density is a measure of how dense something is. Ice is denser than liquid water, so it floats.\n\n#### 12.2: Density and Weight\n"
+        },
+        {
+          "prompt": "In a biological neural network, synapses",
+          "text": "In a biological neural network, synapses are the connections between neurons. Synapses are responsible for the transmission of electrical signals between neurons.\n\nSynapses are made of two parts: an input terminal and an output terminal. The input terminal"
+        }
+      ]
+    }
+  },
+  "b2_nonbio_lora_loop": {
+    "s1_params": 2442240,
+    "s2_params": 1015522,
+    "total_trainable_params": 3457762,
+    "best_step_s1": 1000,
+    "best_step_s2": 600,
+    "init_p1_diff": 0.0,
+    "train_time_sec_s2": 820.337709903717,
+    "peak_vram_mb_s2": 1991.9287109375,
+    "ckpt_filename": "ctrl_nonbio_lora_loop_s42.pt",
+    "curve_s2": [
+      {
+        "step": 0,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.49444444444444446,
+          "2": 0.49444444444444446,
+          "3": 0.49444444444444446
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 0,
+            "right_to_wrong": 0,
+            "net_gain": 0,
+            "kept_right": 89,
+            "kept_wrong": 91
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 0,
+            "right_to_wrong": 0,
+            "net_gain": 0,
+            "kept_right": 89,
+            "kept_wrong": 91
+          }
+        },
+        "val_wiki_ppl_p3": 15.50753960972811
+      },
+      {
+        "step": 100,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.49444444444444446,
+          "2": 0.5055555555555555,
+          "3": 0.5055555555555555
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 4,
+            "right_to_wrong": 2,
+            "net_gain": 2,
+            "kept_right": 87,
+            "kept_wrong": 87
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 4,
+            "right_to_wrong": 2,
+            "net_gain": 2,
+            "kept_right": 87,
+            "kept_wrong": 87
+          }
+        },
+        "val_wiki_ppl_p3": 15.51969550054726
+      },
+      {
+        "step": 200,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.49444444444444446,
+          "2": 0.49444444444444446,
+          "3": 0.4888888888888889
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 5,
+            "right_to_wrong": 5,
+            "net_gain": 0,
+            "kept_right": 84,
+            "kept_wrong": 86
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 4,
+            "right_to_wrong": 5,
+            "net_gain": -1,
+            "kept_right": 84,
+            "kept_wrong": 87
+          }
+        },
+        "val_wiki_ppl_p3": 15.480192745615197
+      },
+      {
+        "step": 300,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.49444444444444446,
+          "2": 0.5111111111111111,
+          "3": 0.5
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 4,
+            "right_to_wrong": 1,
+            "net_gain": 3,
+            "kept_right": 88,
+            "kept_wrong": 87
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 3,
+            "right_to_wrong": 2,
+            "net_gain": 1,
+            "kept_right": 87,
+            "kept_wrong": 88
+          }
+        },
+        "val_wiki_ppl_p3": 15.416766211162948
+      },
+      {
+        "step": 400,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.49444444444444446,
+          "2": 0.5111111111111111,
+          "3": 0.5166666666666667
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 5,
+            "right_to_wrong": 2,
+            "net_gain": 3,
+            "kept_right": 87,
+            "kept_wrong": 86
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 6,
+            "right_to_wrong": 2,
+            "net_gain": 4,
+            "kept_right": 87,
+            "kept_wrong": 85
+          }
+        },
+        "val_wiki_ppl_p3": 15.379081863211805
+      },
+      {
+        "step": 500,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.49444444444444446,
+          "2": 0.5222222222222223,
+          "3": 0.5166666666666667
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 8,
+            "right_to_wrong": 3,
+            "net_gain": 5,
+            "kept_right": 86,
+            "kept_wrong": 83
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 6,
+            "right_to_wrong": 2,
+            "net_gain": 4,
+            "kept_right": 87,
+            "kept_wrong": 85
+          }
+        },
+        "val_wiki_ppl_p3": 15.374301283251462
+      },
+      {
+        "step": 600,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.49444444444444446,
+          "2": 0.5222222222222223,
+          "3": 0.5222222222222223
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 7,
+            "right_to_wrong": 2,
+            "net_gain": 5,
+            "kept_right": 87,
+            "kept_wrong": 84
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 7,
+            "right_to_wrong": 2,
+            "net_gain": 5,
+            "kept_right": 87,
+            "kept_wrong": 84
+          }
+        },
+        "val_wiki_ppl_p3": 15.369263852738408
+      }
+    ],
+    "passes": {
+      "pass_1": {
+        "scores": {
+          "sciq": 0.8266666666666667,
+          "arc_easy": 0.6966666666666667,
+          "arc_challenge": 0.38333333333333336,
+          "openbookqa": 0.4533333333333333,
+          "piqa": 0.6766666666666666,
+          "lambada": 0.45666666666666667,
+          "boolq": 0.5933333333333334,
+          "winogrande": 0.56,
+          "mmlu_300": 0.32666666666666666,
+          "hellaswag_300": 0.43
+        },
+        "macro_6_avg": 0.5822222222222222,
+        "ood2_avg": 0.5766666666666667,
+        "unseen2_avg": 0.3783333333333333,
+        "ood4_avg": 0.4775,
+        "overall_8_avg": 0.5808333333333333,
+        "overall_10_avg": 0.5403333333333332,
+        "wiki_ppl": 19.376118307439683,
+        "lambada_ppl": 7.937028124669178,
+        "tok_per_sec": 4843.994667392761,
+        "pulse_stats": {},
+        "samples": []
+      },
+      "pass_2": {
+        "scores": {
+          "sciq": 0.83,
+          "arc_easy": 0.7,
+          "arc_challenge": 0.39666666666666667,
+          "openbookqa": 0.45666666666666667,
+          "piqa": 0.66,
+          "lambada": 0.45666666666666667,
+          "boolq": 0.5766666666666667,
+          "winogrande": 0.5466666666666666,
+          "mmlu_300": 0.34,
+          "hellaswag_300": 0.42333333333333334
+        },
+        "macro_6_avg": 0.5833333333333334,
+        "ood2_avg": 0.5616666666666666,
+        "unseen2_avg": 0.3816666666666667,
+        "ood4_avg": 0.4716666666666667,
+        "overall_8_avg": 0.5779166666666666,
+        "overall_10_avg": 0.5386666666666666,
+        "wiki_ppl": 19.30099155575866,
+        "lambada_ppl": 8.173856901012703,
+        "tok_per_sec": 3471.7882439563323,
+        "pulse_stats": {
+          "bridge_rel_delta_norm": 0.0006731511384714395
+        },
+        "samples": []
+      },
+      "pass_3": {
+        "scores": {
+          "sciq": 0.82,
+          "arc_easy": 0.7,
+          "arc_challenge": 0.3933333333333333,
+          "openbookqa": 0.4666666666666667,
+          "piqa": 0.6566666666666666,
+          "lambada": 0.4533333333333333,
+          "boolq": 0.5766666666666667,
+          "winogrande": 0.56,
+          "mmlu_300": 0.3433333333333333,
+          "hellaswag_300": 0.42
+        },
+        "macro_6_avg": 0.5816666666666667,
+        "ood2_avg": 0.5683333333333334,
+        "unseen2_avg": 0.38166666666666665,
+        "ood4_avg": 0.475,
+        "overall_8_avg": 0.5783333333333334,
+        "overall_10_avg": 0.539,
+        "wiki_ppl": 19.29235376929422,
+        "lambada_ppl": 8.195120868734554,
+        "tok_per_sec": 2709.935988707769,
+        "pulse_stats": {
+          "bridge_rel_delta_norm": 0.0006657158955931664
+        },
+        "samples": [
+          {
+            "prompt": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.",
+            "text": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.\n\nThe reason ice floats is because the molecules are arranged in a way that makes it easier for them to move.\n\n#### 2.2.2 Why does ice float?\n\n"
+          },
+          {
+            "prompt": "Question: Why does ice float on water? Answer:",
+            "text": "Question: Why does ice float on water? Answer: it has a lower density than liquid water.\n\nSolution: The density of liquid water is lower than that of ice.\n\n#### 10.2: Why does ice float on water"
+          },
+          {
+            "prompt": "In a biological neural network, synapses",
+            "text": "In a biological neural network, synapses are the connections between neurons. Synapses are the junctions between neurons that allow the transmission of electrical and chemical signals. Synapses are responsible for transmitting information between neurons.\n\nSynapses are made of"
+          }
+        ]
+      }
+    },
+    "ablations": {
+      "no_bridge": {
+        "scores": {
+          "sciq": 0.82,
+          "arc_easy": 0.6966666666666667,
+          "arc_challenge": 0.38,
+          "openbookqa": 0.45666666666666667,
+          "piqa": 0.6566666666666666,
+          "lambada": 0.44666666666666666,
+          "boolq": 0.5733333333333334,
+          "winogrande": 0.56,
+          "mmlu_300": 0.33666666666666667,
+          "hellaswag_300": 0.4266666666666667
+        },
+        "macro_6_avg": 0.5761111111111111,
+        "ood2_avg": 0.5666666666666667,
+        "unseen2_avg": 0.3816666666666667,
+        "ood4_avg": 0.4741666666666667,
+        "overall_8_avg": 0.57375,
+        "overall_10_avg": 0.5353333333333333,
+        "wiki_ppl": 19.306821658562068,
+        "lambada_ppl": 8.160590563222968,
+        "tok_per_sec": 2741.447990656961,
+        "pulse_stats": {
+          "bridge_rel_delta_norm": 0.0006665995169896632
+        },
+        "samples": []
+      }
+    }
+  },
+  "b3_bio_hybrid_stateful": {
+    "s1_params": 2392350,
+    "s2_params": 1017189,
+    "total_trainable_params": 3409539,
+    "best_step_s1": 1000,
+    "best_step_s2": 500,
+    "init_p1_diff": 0.0,
+    "train_time_sec_s2": 15311.512374639511,
+    "peak_vram_mb_s2": 2112.9453125,
+    "ckpt_filename": "bio_hybrid_stateful_loop_s42.pt",
+    "curve_s2": [
+      {
+        "step": 0,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.5333333333333333,
+          "2": 0.5222222222222223,
+          "3": 0.5111111111111111
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 1,
+            "right_to_wrong": 3,
+            "net_gain": -2,
+            "kept_right": 93,
+            "kept_wrong": 83
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 0,
+            "right_to_wrong": 4,
+            "net_gain": -4,
+            "kept_right": 92,
+            "kept_wrong": 84
+          }
+        },
+        "val_wiki_ppl_p3": 16.603198316135565
+      },
+      {
+        "step": 100,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.5333333333333333,
+          "2": 0.5111111111111111,
+          "3": 0.5055555555555555
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 2,
+            "right_to_wrong": 6,
+            "net_gain": -4,
+            "kept_right": 90,
+            "kept_wrong": 82
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 2,
+            "right_to_wrong": 7,
+            "net_gain": -5,
+            "kept_right": 89,
+            "kept_wrong": 82
+          }
+        },
+        "val_wiki_ppl_p3": 16.6249705343569
+      },
+      {
+        "step": 200,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.5333333333333333,
+          "2": 0.5,
+          "3": 0.5111111111111111
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 3,
+            "right_to_wrong": 9,
+            "net_gain": -6,
+            "kept_right": 87,
+            "kept_wrong": 81
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 3,
+            "right_to_wrong": 7,
+            "net_gain": -4,
+            "kept_right": 89,
+            "kept_wrong": 81
+          }
+        },
+        "val_wiki_ppl_p3": 16.61598130784687
+      },
+      {
+        "step": 300,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.5333333333333333,
+          "2": 0.5222222222222223,
+          "3": 0.5277777777777778
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 5,
+            "right_to_wrong": 7,
+            "net_gain": -2,
+            "kept_right": 89,
+            "kept_wrong": 79
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 4,
+            "right_to_wrong": 5,
+            "net_gain": -1,
+            "kept_right": 91,
+            "kept_wrong": 80
+          }
+        },
+        "val_wiki_ppl_p3": 16.51705379833052
+      },
+      {
+        "step": 400,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.5333333333333333,
+          "2": 0.5333333333333333,
+          "3": 0.5277777777777778
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 6,
+            "right_to_wrong": 6,
+            "net_gain": 0,
+            "kept_right": 90,
+            "kept_wrong": 78
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 6,
+            "right_to_wrong": 7,
+            "net_gain": -1,
+            "kept_right": 89,
+            "kept_wrong": 78
+          }
+        },
+        "val_wiki_ppl_p3": 16.50327074163485
+      },
+      {
+        "step": 500,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.5333333333333333,
+          "2": 0.5388888888888889,
+          "3": 0.5388888888888889
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 7,
+            "right_to_wrong": 6,
+            "net_gain": 1,
+            "kept_right": 90,
+            "kept_wrong": 77
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 7,
+            "right_to_wrong": 6,
+            "net_gain": 1,
+            "kept_right": 90,
+            "kept_wrong": 77
+          }
+        },
+        "val_wiki_ppl_p3": 16.45842913181122
+      },
+      {
+        "step": 600,
+        "n_items": 180,
+        "acc_by_pass": {
+          "1": 0.5333333333333333,
+          "2": 0.5333333333333333,
+          "3": 0.5277777777777778
+        },
+        "flips": {
+          "p1_to_p2": {
+            "wrong_to_right": 5,
+            "right_to_wrong": 5,
+            "net_gain": 0,
+            "kept_right": 91,
+            "kept_wrong": 79
+          },
+          "p1_to_p3": {
+            "wrong_to_right": 5,
+            "right_to_wrong": 6,
+            "net_gain": -1,
+            "kept_right": 90,
+            "kept_wrong": 79
+          }
+        },
+        "val_wiki_ppl_p3": 16.45815249246838
+      }
+    ],
+    "passes": {
+      "pass_1": {
+        "scores": {
+          "sciq": 0.81,
+          "arc_easy": 0.6866666666666666,
+          "arc_challenge": 0.39666666666666667,
+          "openbookqa": 0.4666666666666667,
+          "piqa": 0.6833333333333333,
+          "lambada": 0.45,
+          "boolq": 0.5866666666666667,
+          "winogrande": 0.5433333333333333,
+          "mmlu_300": 0.3466666666666667,
+          "hellaswag_300": 0.43333333333333335
+        },
+        "macro_6_avg": 0.5822222222222222,
+        "ood2_avg": 0.565,
+        "unseen2_avg": 0.39,
+        "ood4_avg": 0.4775,
+        "overall_8_avg": 0.5779166666666666,
+        "overall_10_avg": 0.5403333333333333,
+        "wiki_ppl": 20.92003827923741,
+        "lambada_ppl": 7.9824330451042576,
+        "tok_per_sec": 4730.543515567158,
+        "pulse_stats": {
+          "fire_rate": 0.39598655700683594,
+          "pos_fire_rate": 0.17277450561523439,
+          "neg_fire_rate": 0.22321205139160155,
+          "e_fire_rate": 0.397173406680425,
+          "i_fire_rate": 0.3913305203119914,
+          "sparsity": 0.6040134429931641,
+          "rel_delta_norm": 0.009241154427096868,
+          "bu_drive_rms": 0.0,
+          "td_drive_rms": 0.0,
+          "ei_sign_norm": 1.040624976158142
+        },
+        "samples": []
+      },
+      "pass_2_stateful": {
+        "scores": {
+          "sciq": 0.81,
+          "arc_easy": 0.6933333333333334,
+          "arc_challenge": 0.38666666666666666,
+          "openbookqa": 0.48,
+          "piqa": 0.6733333333333333,
+          "lambada": 0.45666666666666667,
+          "boolq": 0.5933333333333334,
+          "winogrande": 0.54,
+          "mmlu_300": 0.3233333333333333,
+          "hellaswag_300": 0.43
+        },
+        "macro_6_avg": 0.5833333333333334,
+        "ood2_avg": 0.5666666666666667,
+        "unseen2_avg": 0.37666666666666665,
+        "ood4_avg": 0.4716666666666666,
+        "overall_8_avg": 0.5791666666666666,
+        "overall_10_avg": 0.5386666666666666,
+        "wiki_ppl": 20.822562143083534,
+        "lambada_ppl": 8.022969995440734,
+        "tok_per_sec": 3257.2031751941017,
+        "pulse_stats": {
+          "fire_rate": 0.39820603401430194,
+          "pos_fire_rate": 0.17447920768491684,
+          "neg_fire_rate": 0.2237268263293851,
+          "e_fire_rate": 0.39938027676074733,
+          "i_fire_rate": 0.393589433883467,
+          "sparsity": 0.6017939659856981,
+          "rel_delta_norm": 0.008975080566503289,
+          "bu_drive_rms": 0.0,
+          "td_drive_rms": 0.0,
+          "ei_sign_norm": 1.0405241712447135
+        },
+        "samples": []
+      },
+      "pass_3_stateful": {
+        "scores": {
+          "sciq": 0.81,
+          "arc_easy": 0.6933333333333334,
+          "arc_challenge": 0.38666666666666666,
+          "openbookqa": 0.48333333333333334,
+          "piqa": 0.67,
+          "lambada": 0.45,
+          "boolq": 0.59,
+          "winogrande": 0.5433333333333333,
+          "mmlu_300": 0.32,
+          "hellaswag_300": 0.4266666666666667
+        },
+        "macro_6_avg": 0.5822222222222223,
+        "ood2_avg": 0.5666666666666667,
+        "unseen2_avg": 0.37333333333333335,
+        "ood4_avg": 0.47000000000000003,
+        "overall_8_avg": 0.5783333333333334,
+        "overall_10_avg": 0.5373333333333334,
+        "wiki_ppl": 20.81954023172754,
+        "lambada_ppl": 8.027202176875472,
+        "tok_per_sec": 2543.6567863894034,
+        "pulse_stats": {
+          "fire_rate": 0.3981990198935232,
+          "pos_fire_rate": 0.1744811765609249,
+          "neg_fire_rate": 0.22371784333259828,
+          "e_fire_rate": 0.39937347414032104,
+          "i_fire_rate": 0.39358125458801946,
+          "sparsity": 0.6018009801064769,
+          "rel_delta_norm": 0.008974891961477096,
+          "bu_drive_rms": 0.0,
+          "td_drive_rms": 0.0,
+          "ei_sign_norm": 1.0405241712447135
+        },
+        "samples": [
+          {
+            "prompt": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.",
+            "text": "Why does ice float on liquid water? Because frozen water molecules arrange into a crystal lattice that is less dense than liquid water around them.\n\nWhen liquid water freezes, it expands. This is because the molecules rearrange themselves to form a hexagonal lattice. The hexagonal lattice is less dense than liquid water around them.\n\nWhen liquid water"
+          },
+          {
+            "prompt": "Question: Why does ice float on water? Answer:",
+            "text": "Question: Why does ice float on water? Answer: It has a thin layer of liquid water on top of a layer of frozen water.\n\nAnswer: The liquid layer is thinner and allows liquid water to penetrate deeper.\n\nQuestion: Why does"
+          },
+          {
+            "prompt": "In a biological neural network, synapses",
+            "text": "In a biological neural network, synapses are the points where two neurons connect. Synapses are the points where two neurons send signals.\n\nSynapses are the points where two neurons send signals.\n\nSynapses are the points where"
+          }
+        ]
+      },
+      "pass_3_stateless": {
+        "scores": {
+          "sciq": 0.8133333333333334,
+          "arc_easy": 0.7,
+          "arc_challenge": 0.4,
+          "openbookqa": 0.48,
+          "piqa": 0.67,
+          "lambada": 0.44666666666666666,
+          "boolq": 0.5866666666666667,
+          "winogrande": 0.5333333333333333,
+          "mmlu_300": 0.3233333333333333,
+          "hellaswag_300": 0.4266666666666667
+        },
+        "macro_6_avg": 0.585,
+        "ood2_avg": 0.56,
+        "unseen2_avg": 0.375,
+        "ood4_avg": 0.4675,
+        "overall_8_avg": 0.57875,
+        "overall_10_avg": 0.538,
+        "wiki_ppl": 20.829611664672683,
+        "lambada_ppl": 8.031147171879537,
+        "tok_per_sec": 2525.006306217797,
+        "pulse_stats": {
+          "fire_rate": 0.3971312738233997,
+          "pos_fire_rate": 0.1736265613186744,
+          "neg_fire_rate": 0.2235047125047253,
+          "e_fire_rate": 0.3982567931375196,
+          "i_fire_rate": 0.3927063701614257,
+          "sparsity": 0.6028687261766003,
+          "rel_delta_norm": 0.008972104280180629,
+          "bu_drive_rms": 0.0,
+          "td_drive_rms": 0.0,
+          "ei_sign_norm": 1.0405241712447135
+        },
+        "samples": []
+      }
+    },
+    "ablations": {
+      "no_bridge": {
+        "scores": {
+          "sciq": 0.8166666666666667,
+          "arc_easy": 0.6866666666666666,
+          "arc_challenge": 0.39,
+          "openbookqa": 0.48,
+          "piqa": 0.68,
+          "lambada": 0.4533333333333333,
+          "boolq": 0.5933333333333334,
+          "winogrande": 0.54,
+          "mmlu_300": 0.3233333333333333,
+          "hellaswag_300": 0.4266666666666667
+        },
+        "macro_6_avg": 0.5844444444444444,
+        "ood2_avg": 0.5666666666666667,
+        "unseen2_avg": 0.375,
+        "ood4_avg": 0.4708333333333333,
+        "overall_8_avg": 0.5800000000000001,
+        "overall_10_avg": 0.539,
+        "wiki_ppl": 20.82177280482194,
+        "lambada_ppl": 8.040568655199888,
+        "tok_per_sec": 2413.7558333799752,
+        "pulse_stats": {
+          "fire_rate": 0.39805393834267894,
+          "pos_fire_rate": 0.1744719474546371,
+          "neg_fire_rate": 0.22358199088804184,
+          "e_fire_rate": 0.3992396237388734,
+          "i_fire_rate": 0.39339214323028443,
+          "sparsity": 0.6019460616573211,
+          "rel_delta_norm": 0.008973744451894515,
+          "bu_drive_rms": 0.0,
+          "td_drive_rms": 0.0,
+          "ei_sign_norm": 1.0405241712447135
+        },
+        "samples": []
+      },
+      "no_lora": {
+        "scores": {
+          "sciq": 0.8166666666666667,
+          "arc_easy": 0.69,
+          "arc_challenge": 0.37,
+          "openbookqa": 0.47333333333333333,
+          "piqa": 0.6833333333333333,
+          "lambada": 0.44333333333333336,
+          "boolq": 0.6,
+          "winogrande": 0.5533333333333333,
+          "mmlu_300": 0.31333333333333335,
+          "hellaswag_300": 0.43333333333333335
+        },
+        "macro_6_avg": 0.5794444444444444,
+        "ood2_avg": 0.5766666666666667,
+        "unseen2_avg": 0.37333333333333335,
+        "ood4_avg": 0.47500000000000003,
+        "overall_8_avg": 0.57875,
+        "overall_10_avg": 0.5376666666666667,
+        "wiki_ppl": 20.92661251115487,
+        "lambada_ppl": 7.941665855937197,
+        "tok_per_sec": 2490.178104144739,
+        "pulse_stats": {
+          "fire_rate": 0.39852228472309725,
+          "pos_fire_rate": 0.1748937791393649,
+          "neg_fire_rate": 0.22362850558373235,
+          "e_fire_rate": 0.39974223461843306,
+          "i_fire_rate": 0.3937289731637124,
+          "sparsity": 0.6014777152769027,
+          "rel_delta_norm": 0.008970655374146336,
+          "bu_drive_rms": 0.0,
+          "td_drive_rms": 0.0,
+          "ei_sign_norm": 1.0405241712447135
+        },
+        "samples": []
+      }
+    },
+    "adaptive_9mc": {
+      "per_task": {
+        "sciq": {
+          "acc_p1": 0.81,
+          "acc_p2": 0.8066666666666666,
+          "acc_p3": 0.8133333333333334,
+          "p1_to_p3_net": 1
+        },
+        "arc_easy": {
+          "acc_p1": 0.6866666666666666,
+          "acc_p2": 0.6866666666666666,
+          "acc_p3": 0.6933333333333334,
+          "p1_to_p3_net": 2
+        },
+        "arc_challenge": {
+          "acc_p1": 0.38666666666666666,
+          "acc_p2": 0.39,
+          "acc_p3": 0.39666666666666667,
+          "p1_to_p3_net": 3
+        },
+        "openbookqa": {
+          "acc_p1": 0.4666666666666667,
+          "acc_p2": 0.4766666666666667,
+          "acc_p3": 0.48333333333333334,
+          "p1_to_p3_net": 5
+        },
+        "piqa": {
+          "acc_p1": 0.68,
+          "acc_p2": 0.6833333333333333,
+          "acc_p3": 0.68,
+          "p1_to_p3_net": 0
+        },
+        "boolq": {
+          "acc_p1": 0.5866666666666667,
+          "acc_p2": 0.5866666666666667,
+          "acc_p3": 0.5933333333333334,
+          "p1_to_p3_net": 2
+        },
+        "winogrande": {
+          "acc_p1": 0.5433333333333333,
+          "acc_p2": 0.5366666666666666,
+          "acc_p3": 0.5433333333333333,
+          "p1_to_p3_net": 0
+        },
+        "mmlu_300": {
+          "acc_p1": 0.3466666666666667,
+          "acc_p2": 0.3233333333333333,
+          "acc_p3": 0.32,
+          "p1_to_p3_net": -8
+        },
+        "hellaswag_300": {
+          "acc_p1": 0.43333333333333335,
+          "acc_p2": 0.43,
+          "acc_p3": 0.4266666666666667,
+          "p1_to_p3_net": -2
+        }
+      },
+      "overall_p1_to_p3_net": 3,
+      "pareto_p1_to_p2": [
+        {
+          "quantile": 0.0,
+          "compute_ratio": 1.0,
+          "mc9_acc": 0.5488888888888889,
+          "exit_p1_frac": 1.0
+        },
+        {
+          "quantile": 0.1,
+          "compute_ratio": 1.0266666666666666,
+          "mc9_acc": 0.5459259259259259,
+          "exit_p1_frac": 0.9
+        },
+        {
+          "quantile": 0.2,
+          "compute_ratio": 1.0533333333333332,
+          "mc9_acc": 0.5477777777777778,
+          "exit_p1_frac": 0.8
+        },
+        {
+          "quantile": 0.30000000000000004,
+          "compute_ratio": 1.08,
+          "mc9_acc": 0.5481481481481482,
+          "exit_p1_frac": 0.7
+        },
+        {
+          "quantile": 0.4,
+          "compute_ratio": 1.1066666666666667,
+          "mc9_acc": 0.5481481481481482,
+          "exit_p1_frac": 0.6
+        },
+        {
+          "quantile": 0.5,
+          "compute_ratio": 1.1333333333333333,
+          "mc9_acc": 0.5488888888888889,
+          "exit_p1_frac": 0.5
+        },
+        {
+          "quantile": 0.6000000000000001,
+          "compute_ratio": 1.16,
+          "mc9_acc": 0.5492592592592592,
+          "exit_p1_frac": 0.4
+        },
+        {
+          "quantile": 0.7000000000000001,
+          "compute_ratio": 1.1866666666666665,
+          "mc9_acc": 0.5496296296296296,
+          "exit_p1_frac": 0.3
+        },
+        {
+          "quantile": 0.8,
+          "compute_ratio": 1.2133333333333334,
+          "mc9_acc": 0.5477777777777778,
+          "exit_p1_frac": 0.2
+        },
+        {
+          "quantile": 0.9,
+          "compute_ratio": 1.24,
+          "mc9_acc": 0.5466666666666666,
+          "exit_p1_frac": 0.1
+        },
+        {
+          "quantile": 1.0,
+          "compute_ratio": 1.2666666666666666,
+          "mc9_acc": 0.5466666666666666,
+          "exit_p1_frac": 0.0
+        }
+      ],
+      "pareto_p1_to_p3": [
+        {
+          "quantile": 0.0,
+          "compute_ratio": 1.0,
+          "mc9_acc": 0.5488888888888889,
+          "exit_p1_frac": 1.0
+        },
+        {
+          "quantile": 0.1,
+          "compute_ratio": 1.0533333333333332,
+          "mc9_acc": 0.547037037037037,
+          "exit_p1_frac": 0.9
+        },
+        {
+          "quantile": 0.2,
+          "compute_ratio": 1.1066666666666667,
+          "mc9_acc": 0.5503703703703704,
+          "exit_p1_frac": 0.8
+        },
+        {
+          "quantile": 0.30000000000000004,
+          "compute_ratio": 1.1600000000000001,
+          "mc9_acc": 0.5511111111111111,
+          "exit_p1_frac": 0.7
+        },
+        {
+          "quantile": 0.4,
+          "compute_ratio": 1.2133333333333334,
+          "mc9_acc": 0.5507407407407408,
+          "exit_p1_frac": 0.6
+        },
+        {
+          "quantile": 0.5,
+          "compute_ratio": 1.2666666666666666,
+          "mc9_acc": 0.5514814814814815,
+          "exit_p1_frac": 0.5
+        },
+        {
+          "quantile": 0.6000000000000001,
+          "compute_ratio": 1.32,
+          "mc9_acc": 0.5525925925925926,
+          "exit_p1_frac": 0.4
+        },
+        {
+          "quantile": 0.7000000000000001,
+          "compute_ratio": 1.3733333333333333,
+          "mc9_acc": 0.5525925925925926,
+          "exit_p1_frac": 0.3
+        },
+        {
+          "quantile": 0.8,
+          "compute_ratio": 1.4266666666666667,
+          "mc9_acc": 0.5507407407407408,
+          "exit_p1_frac": 0.2
+        },
+        {
+          "quantile": 0.9,
+          "compute_ratio": 1.48,
+          "mc9_acc": 0.55,
+          "exit_p1_frac": 0.1
+        },
+        {
+          "quantile": 1.0,
+          "compute_ratio": 1.5333333333333332,
+          "mc9_acc": 0.55,
+          "exit_p1_frac": 0.0
+        }
+      ]
+    }
+  },
+  "mcnemar": {
+    "bio_p3s_vs_iso_lora_large": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 68,
+        "n10_a_better": 88,
+        "n_disc": 156,
+        "net_gain": -20,
+        "p_value": 0.1279376757036481
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 15,
+        "n10_a_better": 29,
+        "n_disc": 44,
+        "net_gain": -14,
+        "p_value": 0.04876676590447507
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 49,
+        "n10_a_better": 67,
+        "n_disc": 116,
+        "net_gain": -18,
+        "p_value": 0.11408316540850162
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 117,
+        "n10_a_better": 155,
+        "n_disc": 272,
+        "net_gain": -38,
+        "p_value": 0.024688440948338497
+      }
+    },
+    "bio_p3s_vs_nonbio_loop_p3": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 65,
+        "n10_a_better": 64,
+        "n_disc": 129,
+        "net_gain": 1,
+        "p_value": 1.0
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 17,
+        "n10_a_better": 22,
+        "n_disc": 39,
+        "net_gain": -5,
+        "p_value": 0.5223973804968419
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 50,
+        "n10_a_better": 56,
+        "n_disc": 106,
+        "net_gain": -6,
+        "p_value": 0.627430977078658
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 115,
+        "n10_a_better": 120,
+        "n_disc": 235,
+        "net_gain": -5,
+        "p_value": 0.7942124764454821
+      }
+    },
+    "bio_p3s_vs_bio_p1": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 35,
+        "n10_a_better": 35,
+        "n_disc": 70,
+        "net_gain": 0,
+        "p_value": 1.0
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 3,
+        "n10_a_better": 13,
+        "n_disc": 16,
+        "net_gain": -10,
+        "p_value": 0.021270751953125028
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 29,
+        "n10_a_better": 38,
+        "n_disc": 67,
+        "net_gain": -9,
+        "p_value": 0.3284320626971801
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 64,
+        "n10_a_better": 73,
+        "n_disc": 137,
+        "net_gain": -9,
+        "p_value": 0.4944424524331086
+      }
+    },
+    "bio_p3s_vs_stateless": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 9,
+        "n10_a_better": 14,
+        "n_disc": 23,
+        "net_gain": -5,
+        "p_value": 0.4048728942871117
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 4,
+        "n10_a_better": 5,
+        "n_disc": 9,
+        "net_gain": -1,
+        "p_value": 0.9999999999999973
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 9,
+        "n10_a_better": 6,
+        "n_disc": 15,
+        "net_gain": 3,
+        "p_value": 0.6072387695312501
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 18,
+        "n10_a_better": 20,
+        "n_disc": 38,
+        "net_gain": -2,
+        "p_value": 0.8714146793645327
+      }
+    },
+    "bio_p3s_vs_no_bridge": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 19,
+        "n10_a_better": 23,
+        "n_disc": 42,
+        "net_gain": -4,
+        "p_value": 0.6439689563703711
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 3,
+        "n10_a_better": 4,
+        "n_disc": 7,
+        "net_gain": -1,
+        "p_value": 1.0
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 13,
+        "n10_a_better": 14,
+        "n_disc": 27,
+        "net_gain": -1,
+        "p_value": 1.0
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 32,
+        "n10_a_better": 37,
+        "n_disc": 69,
+        "net_gain": -5,
+        "p_value": 0.6304564917868077
+      }
+    },
+    "nonbio_loop_p3_vs_p1": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 31,
+        "n10_a_better": 32,
+        "n_disc": 63,
+        "net_gain": -1,
+        "p_value": 0.9999999999999999
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 10,
+        "n10_a_better": 8,
+        "n_disc": 18,
+        "net_gain": 2,
+        "p_value": 0.8145294189453125
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 23,
+        "n10_a_better": 26,
+        "n_disc": 49,
+        "net_gain": -3,
+        "p_value": 0.7754496546815773
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 54,
+        "n10_a_better": 58,
+        "n_disc": 112,
+        "net_gain": -4,
+        "p_value": 0.7769647513697178
+      }
+    },
+    "nonbio_loop_p3_vs_iso_lora_large": {
+      "core6": {
+        "n_items": 1800,
+        "n01_b_better": 44,
+        "n10_a_better": 65,
+        "n_disc": 109,
+        "net_gain": -21,
+        "p_value": 0.05490881777575754
+      },
+      "unseen2": {
+        "n_items": 600,
+        "n01_b_better": 10,
+        "n10_a_better": 19,
+        "n_disc": 29,
+        "net_gain": -9,
+        "p_value": 0.13604594767093534
+      },
+      "ood4": {
+        "n_items": 1200,
+        "n01_b_better": 25,
+        "n10_a_better": 37,
+        "n_disc": 62,
+        "net_gain": -12,
+        "p_value": 0.16188140552559538
+      },
+      "all10": {
+        "n_items": 3000,
+        "n01_b_better": 69,
+        "n10_a_better": 102,
+        "n_disc": 171,
+        "net_gain": -33,
+        "p_value": 0.014162270035590402
+      }
+    }
+  }
+}
