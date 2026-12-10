@@ -255,6 +255,22 @@ To test scaling on a single `16 GB` GPU (`AMD Radeon RX 9060 XT`, `bfloat16` fro
 - Carrying `BipolarPulseLayer` membrane + slow-trace state across 64-token KV-cache resets yielded **`+14.41` PPL** recovery right after chunk boundaries (`67.36` vs. `81.76` when state is wiped) on `stream_bipolar_interleaved_sparse`, while exposing why unbounded soft reset requires hard-reset / bounded `tanh` clamping (implemented in `triton_stable_bipolar_kernel.py`).
 - Across all experiments, **15% sparse E/I wiring** matched or outperformed **100% all-to-all** connectivity.
 
+### 16. Staged Neurosurgery on `SmolLM2-135M` (Steps 1–4, Recording Before `+30%` Expansion)
+Starting from intact `SmolLM2-135M` (`30` layers, `134.52M` params), we executed an incremental neurosurgery study (one intervention per step, keeping all surviving pruned base weights frozen and using **0 LoRA**):
+
+| Stage | Intervention | Trainable Params | Total Params | Core-6 Macro | OOD-2 (BoolQ / Wino) | All-8 Avg | ARC-C / OBQA | WikiText PPL | Notes |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Baseline | Intact `SmolLM2-135M` | 0 | 134.52M | 50.28% | 57.67% (`61.7 / 53.7`) | 52.12% | 26.7% / 34.7% | 32.15 | Unmodified base |
+| **Step 1** | Physical Lazy Pruning (`uniform_15pct`, `230` neurons/L) | 0 | **122.59M** | 46.00% | **`60.33%`** (`63.0 / 57.7`) | 49.58% | `28.3%` / 30.3% | 43.79 | Zero retraining; pruning laziest `15%` lifts OOD **`+2.66%`** |
+| **Step 2** | Isolated Replace (`115` Bio + `115` Rand/L, `800` steps) | 10.38M | 132.97M | **51.89%** | 47.67% (`37.7 / 57.7`) | **50.83%** | **`30.3%`** / `38.0%` | **`19.55`** | `90.4%` bio silence; spontaneous `5.8×` rand spikes (`L9–11`) |
+| **Step 3** | All-to-All `32`-Axon Cortical Bus (`920,640` E/I syn., `P2`) | 11.75M | 134.34M | 51.00% | 47.00% (`37.3 / 56.7`) | 50.00% | 27.7% / 37.7% | 21.54 | Self-wires `L0..10 -> L11` hub; TD lesion `-1.7%` ARC-C; `100L cos=0.9997` |
+| **Step 4a** | `L11–18` Mid-Core Loop **Locked-P1** (`P3`, `0` LoRA) | **48.4K** | 134.39M | 51.06% | 47.50% (`38.3 / 56.7`) | 50.17% | 27.0% / **`39.3%`** | 21.45 | `P1->P3` **`+0.67%` OOD**, **`net +4`** flips, Ada **`52.33% @1.11×`** |
+| **Step 4b** | `L11–18` Mid-Core Loop **Co-Adapt** (`P2/P3`, `0` LoRA) | 3.86M | 134.39M | **51.78%** *(P2)* / `51.61%` *(P3)* | **47.67%** (`39.0 / 56.3`) | 50.63% | 28.0% / `39.0%` | **21.39** *(P6 `21.40`)* | Best Step 4 fluency + **Ada `52.76% @1.11×`**, `100L cos=1.000000` |
+
+![Step 4 Staged Neurosurgery Progression](results_surgery_step4/step4_midloop_progression_and_tasks.png)
+![Step 4 Multi-Pass Flips & Adaptive Early-Exit Pareto](results_surgery_step4/step4_multipass_flips_and_pareto.png)
+![Step 4 Core-TD Lesion & 100-Loop Stability](results_surgery_step4/step4_core_lesion_and_stability.png)
+
 ---
 
 ## Repository Layout
@@ -273,8 +289,9 @@ To test scaling on a single `16 GB` GPU (`AMD Radeon RX 9060 XT`, `bfloat16` fro
 - `triton_bipolar_pulse_kernel.py`: Fused Triton forward/backward kernels with carried cross-chunk streaming state (`v`, `m`, `p_hist`).
 - `triton_stable_bipolar_kernel.py`: Explosion-proof hard-reset bounded bipolar two-timescale LIF Triton kernels with dynamic runtime `(B, T, G)` grid reuse (`BLOCK_N=32/64/128` covering `1 <= N <= 128` and `stable_bipolar_lif_infer_stateful` runtime-`T` stateful inference).
 - `hybrid_llm.py`: Hook-based `HybridPulseLLM` supporting interleaved (`[7, 15, 23]`), parallel stream (`256n`), all-to-all neurons, all-layer hub (`30 → 1`), and mixed pulse+MLP grafting.
-- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`, `run_reasoning_loop_benchmark.py`, `run_global_connectome_benchmark.py`, `run_combined_connectome_lora_benchmark.py`, `run_pure_pulse_lm_benchmark.py`, `run_qwen15b_scale_benchmark.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
-- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, global connectome + top-down lesion, combined connectome + Pass-2/3 LoRA (`test_connectome_refine_lora.py`), 100% pure biological pulse LM parity (`test_pure_pulse_lm.py`), `1.5B`-scale `acc_norm` + `Locked-P1` checkpointing parity (`test_qwen15b_scale.py`), and Triton parity.
+- `run_hybrid_experiments.py`, `run_fused_experiments.py`, `run_streaming_bipolar_experiments.py`, `run_smartness_benchmark.py`, `run_scattered_benchmark.py`, `run_feedback_experiment.py`, `run_looped_bridge_benchmark.py`, `run_middle_loop_benchmark.py`, `run_middle_loop_v2_benchmark.py`, `run_lora_middle_loop_benchmark.py`, `run_converged_refine_lora_benchmark.py`, `run_reasoning_loop_benchmark.py`, `run_global_connectome_benchmark.py`, `run_combined_connectome_lora_benchmark.py`, `run_pure_pulse_lm_benchmark.py`, `run_qwen15b_scale_benchmark.py`, `run_step1_lazy_pruning.py`, `run_step2_replace_neurons.py`, `run_step3_connect_all.py`, `run_step4_midloop.py`: Reproducible benchmark scripts (`results_feedback/transcripts.md` stores full qualitative transcripts).
+- `neuron_surgery.py`, `surgery_step2_replace.py`, `surgery_step3_connectome.py`, `surgery_step4_midloop.py`: Staged neurosurgery pipeline (physical SwiGLU lazy-neuron pruning, isolated bio+random replacement, 30-layer all-to-all cortical bus connectome, and zero-LoRA `L11–18` middle-core looping).
+- `tests/`: Unit tests for zero-init identity, causality, E/I Dale's-law masks, scattered node group wiring, stateful LIF carry, learned feedback bridges, `<= 1/3` middle-core guardrail, v2 pulse feedback, LoRA middle-core merge/BPTT, contrastive + CoT reasoning loss/flips, global connectome + top-down lesion, combined connectome + Pass-2/3 LoRA (`test_connectome_refine_lora.py`), 100% pure biological pulse LM parity (`test_pure_pulse_lm.py`), `1.5B`-scale `acc_norm` + `Locked-P1` checkpointing parity (`test_qwen15b_scale.py`), staged neurosurgery Steps 1–4 (`test_neuron_surgery.py`, `test_surgery_step2.py`, `test_surgery_step3.py`, `test_surgery_step4.py`), and Triton parity.
 
 ---
 
@@ -331,6 +348,12 @@ ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE
 
 # Scale Stage-1-Only 3x All-to-All Biological Connectome (1,344 nodes, 1.80M synapses, NO LoRA) on Qwen2.5-1.5B-Instruct
 ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_qwen15b_scale_benchmark.py --ckpt-dir ./checkpoints --out-dir results_qwen15b_3x --nodes-per-layer 48 --stage1-only --s1-nll-steps 40 --s1-reason-steps 760 --s1-lr 3e-4 --compare-json results_qwen15b/summary_qwen15b.json
+
+# Run SmolLM2-135M Staged Neurosurgery Steps 1 -> 4
+ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_step1_lazy_pruning.py --ckpt-dir ./checkpoints --out-dir results_surgery_step1
+ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_step2_replace_neurons.py --ckpt-dir ./checkpoints --out-dir results_surgery_step2 --steps 800
+ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_step3_connect_all.py --ckpt-dir ./checkpoints --out-dir results_surgery_step3 --steps 1000
+ROCBLAS_USE_HIPBLASLT=0 TORCH_BLAS_PREFER_HIPBLASLT=0 TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 MPLBACKEND=Agg python run_step4_midloop.py --ckpt-dir ./checkpoints --out-dir results_surgery_step4 --steps 800
 ```
 
 ## License
